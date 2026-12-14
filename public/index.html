@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ExportPilot buyer discovery and outreach workspace">
+  <title>ExportPilot — Buyer Discovery</title><link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">E</span><span>Export<span class="muted-brand">Pilot</span></span></div>
+    <p class="nav-label">WORKSPACE</p><a class="nav-item active" href="#">▦ <span>Overview</span></a><a class="nav-item" href="#leads">◎ <span>Buyer leads</span></a><a class="nav-item" href="#workflow">↗ <span>Outreach</span></a>
+    <div class="sidebar-bottom"><div class="avatar">EP</div><div><strong>Export workspace</strong><small>Starter prototype</small></div></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><span class="eyebrow">EXPORT INTELLIGENCE / WORKSPACE</span><h1>Buyer discovery</h1></div><div class="top-actions"><span class="live-dot">Demo environment</span><button class="primary" id="addLeadBtn">＋ Add buyer</button></div></header>
+    <section class="hero"><div><span class="eyebrow light">MARKET EXPLORER</span><h2>Find the right buyers.<br><em>Build better trade relationships.</em></h2><p>Organize prospects, review business fit, and manage your outreach pipeline in one place.</p></div><div class="hero-art"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="globe">◎</div><span class="pin pin-one">US</span><span class="pin pin-two">IN</span></div></section>
+    <section class="filters panel"><div class="filter-heading"><div><span class="eyebrow">SEARCH CONFIGURATION</span><h3>Target market</h3></div><span class="tag">Sample search</span></div><div class="filter-grid"><label>Product / keyword<input id="productFilter" value="Singing bowls, home decor" readonly></label><label>Country<input value="United States" readonly></label><label>State<input value="Texas" readonly></label><label>City<input value="Houston" readonly></label></div><p class="hint">This is a demonstration target. Connect approved data providers to run live buyer discovery.</p></section>
+    <section class="stats-grid"><article class="stat-card"><span>Total prospects</span><strong id="totalStat">—</strong><small>Records in workspace</small></article><article class="stat-card"><span>New leads</span><strong id="newStat">—</strong><small>Awaiting review</small></article><article class="stat-card"><span>Contacted</span><strong id="contactedStat">—</strong><small>Outreach initiated</small></article><article class="stat-card"><span>Qualified</span><strong id="qualifiedStat">—</strong><small>Potential business fit</small></article></section>
+    <section class="panel leads-panel" id="leads"><div class="section-head"><div><span class="eyebrow">YOUR PIPELINE</span><h3>Buyer leads</h3><p>Review and manage discovered or manually added prospects.</p></div><button class="secondary" id="exportBtn">↓ Export CSV</button></div>
+      <div class="toolbar"><input id="searchInput" placeholder="Search company, contact, city, product…"><select id="statusFilter"><option value="">All statuses</option><option>New</option><option>Contacted</option><option>Qualified</option><option>Not relevant</option></select></div>
+      <div class="table-wrap"><table><thead><tr><th>COMPANY / CONTACT</th><th>LOCATION</th><th>BUSINESS TYPE</th><th>EMAIL</th><th>FIT REVIEW</th><th>STATUS</th><th></th></tr></thead><tbody id="leadRows"><tr><td colspan="7">Loading leads…</td></tr></tbody></table></div>
+      <div class="table-foot"><span id="resultCount">Loading…</span><span>Sample records are fictional</span></div>
+    </section>
+    <section class="panel workflow" id="workflow"><div class="section-head"><div><span class="eyebrow">FROM DISCOVERY TO RELATIONSHIP</span><h3>Outreach workflow</h3></div></div><div class="steps"><div><b>01</b><strong>Discover</strong><small>Find companies through permitted sources.</small></div><div><b>02</b><strong>Validate</strong><small>Check fields, duplicates, and business fit.</small></div><div><b>03</b><strong>Review</strong><small>Confirm relevance before contacting.</small></div><div><b>04</b><strong>Reach out</strong><small>Prepare a tailored introduction.</small></div></div></section>
+    <footer>ExportPilot · MVP prototype · No live buyer database connected</footer>
+  </main>
+  <dialog id="leadDialog"><form id="leadForm"><div class="dialog-head"><div><span class="eyebrow">LEAD MANAGEMENT</span><h3>Add a buyer</h3></div><button type="button" class="icon-btn" id="closeDialog">×</button></div><div class="form-grid">
+    <label>Company name *<input name="company" required></label><label>Contact person<input name="contact"></label><label>Designation<input name="designation" placeholder="e.g. Purchasing Manager"></label><label>Email address *<input name="email" type="email" required></label><label>Phone<input name="phone"></label><label>Website<input name="website" placeholder="https://"></label><label>Country *<input name="country" value="USA" required></label><label>State<input name="state" value="Texas"></label><label>City<input name="city" value="Houston"></label><label>Product<input name="product" value="Singing bowls"></label><label>Business type<input name="type" placeholder="Importer, wholesaler…"></label><label>Source<input name="source" placeholder="Directory, website, referral…"></label><label class="wide">Notes<textarea name="notes" rows="2"></textarea></label></div><p class="form-message" id="formMessage"></p><div class="dialog-actions"><button type="button" class="secondary" id="cancelDialog">Cancel</button><button class="primary" type="submit">Save buyer</button></div></form></dialog>
+  <script src="/app.js"></script>
+</body></html>
