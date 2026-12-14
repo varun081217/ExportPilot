@@ -110,5 +110,5 @@ app.delete("/api/leads/:id", (req, res) => {
   writeLeads(next);
   res.json({ ok: true });
 });
-app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
+app.use((_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 app.listen(PORT, () => console.log(`ExportPilot running at http://localhost:${PORT}`));
