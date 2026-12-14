@@ -8,7 +8,7 @@ A lightweight export-buyer discovery and outreach dashboard prototype for Indian
 - Detect duplicate email addresses and normalized website domains.
 - Categorize leads with transparent rule-based B2B relevance hints.
 - Track outreach status and export leads to CSV.
-- Prepare a personalized email draft using the user's mail application.
+- Prepare a personalized email draft in the user's mail application using the buyer contact and product fields.
 
 ## Demo
 The app starts with clearly labelled fictional sample records for the example market: singing bowls / home decor buyers in Houston, Texas, USA. They are not real buyer recommendations or verified contacts.
@@ -28,7 +28,7 @@ The app starts with clearly labelled fictional sample records for the example ma
 - `DELETE /api/leads/:id` – delete a lead
 
 ## Important limitations
-This is an MVP prototype, not a live global buyer database. It does not scrape websites or connect to paid trade-data providers. Email validation checks syntax only; it does not prove that an inbox exists or can receive mail. B2B classification is rule-based and should be reviewed by a person. Email outreach opens a prefilled `mailto:` draft; it does not send messages automatically, attach files, or track replies. Use permitted data sources, respect provider terms, and follow applicable privacy and anti-spam rules before contacting prospects.
+This is an MVP prototype, not a live global buyer database. It does not scrape websites or connect to paid trade-data providers. Email validation checks syntax only; it does not prove that an inbox exists or can receive mail. B2B classification is rule-based and should be reviewed by a person. The email link opens a prefilled `mailto:` draft; it does not send messages automatically, attach files, or track replies. Use permitted data sources, respect provider terms, and follow applicable privacy and anti-spam rules before contacting prospects.
 
 ## Next steps
 Integrate approved trade-data/search APIs, add server-side verification providers, user authentication, secure database storage, consent-aware email integration, PDF attachment handling, and reply/follow-up tracking.
