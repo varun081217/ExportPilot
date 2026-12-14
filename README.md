@@ -43,3 +43,41 @@ Use permitted data sources, respect provider terms, and follow applicable privac
 
 ## Next steps
 Integrate approved trade-data/search APIs, server-side email verification providers, user authentication, secure database storage, consent-aware Gmail integration, and automated reply/follow-up tracking.
+
+
+## Current capabilities and client-goal coverage
+
+ExportPilot is currently a workflow prototype for organizing export-buyer prospects and preparing outreach. It is not yet a live buyer-search engine.
+
+| Client goal | Current implementation | Coverage |
+|---|---|---|
+| Keep buyer information in one place | Add, search, filter and manage company/contact records; CSV import/export | Supported |
+| Reduce duplicate records | Duplicate email and normalized website-domain checks | Partially supported |
+| Improve lead quality | Basic email syntax check and rule-based B2B relevance hints for human review | Partially supported |
+| Prepare product outreach | Upload one PDF and open a personalized mail draft | Partially supported; user sends and attaches PDF manually |
+| Maintain communication history | Manually log draft, sent, reply and follow-up activities per lead | Partially supported |
+| Discover buyers automatically across markets | No live external buyer-data or trade API is connected | Future development |
+
+### What users can do now
+- Add buyer records with company, contact, designation, email, phone, website, location, product, source and notes.
+- Search and filter saved leads, change their outreach status, and delete records.
+- Import CSV leads; duplicate email/domain entries are skipped.
+- Review rule-based B2B fit hints; a person must confirm relevance.
+- Upload one product presentation PDF (up to 8 MB), view it or download it.
+- Open a personalized email draft in the default mail application.
+- Manually record draft preparation, sent email, reply and follow-up activity.
+- View pipeline counts and export lead records as CSV.
+
+### How the client's workflow is addressed
+The prototype provides a central lead workspace, basic duplicate checks, initial relevance hints, product-presentation storage, email-draft preparation and a manually maintained communication timeline. These features support the lead-management and outreach portions of the brief. Automatic buyer discovery, real email verification, automated sending and automatic reply detection are not implemented yet.
+
+### Future development roadmap
+1. Connect approved trade-data providers, company directories and search APIs for product/country/state/city-based buyer discovery.
+2. Add provider-backed email deliverability checks, source URLs, data timestamps and confidence scores.
+3. Add AI-assisted company research and importer/wholesaler/distributor classification, with human review.
+4. Integrate Gmail or another approved email provider for user-authorized sending, PDF attachment, delivery status and reply synchronization.
+5. Add follow-up reminders, outreach templates, team collaboration and CRM-style pipeline management.
+6. Move lead and document storage to a persistent database/object store; add authentication, roles, backups, audit logs and secure file access.
+7. Add analytics for country, lead source, response rate and outreach conversion.
+
+**Demo-data and deployment note:** Starter records are fictional, email checks are syntax-only, and local file storage may be temporary on the hosting platform unless persistent storage is configured. Do not upload confidential documents or real customer data until access controls and persistent storage are in place.
