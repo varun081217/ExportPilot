@@ -8,7 +8,7 @@
 <body>
   <aside class="sidebar">
     <div class="brand"><span class="brand-mark">E</span><span>Export<span class="muted-brand">Pilot</span></span></div>
-    <p class="nav-label">WORKSPACE</p><a class="nav-item active" href="#">▦ <span>Overview</span></a><a class="nav-item" href="#leads">◎ <span>Buyer leads</span></a><a class="nav-item" href="#documents">▤ <span>Documents</span></a><a class="nav-item" href="#workflow">↗ <span>Outreach</span></a>
+    <p class="nav-label">WORKSPACE</p><a class="nav-item active" href="#">▦ <span>Overview</span></a><a class="nav-item" href="#leads">◎ <span>Buyer leads</span></a><a class="nav-item" href="#documents">▤ <span>Documents</span></a><a class="nav-item" href="#workflow">↗ <span>Outreach</span></a><a class="nav-item" href="#project-guide">ⓘ <span>Project guide</span></a>
     <div class="sidebar-bottom"><div class="avatar">EP</div><div><strong>Export workspace</strong><small>Starter prototype</small></div></div>
   </aside>
   <main class="main">
@@ -24,6 +24,33 @@
       <div class="toolbar"><input id="searchInput" placeholder="Search company, contact, city, product…"><select id="statusFilter"><option value="">All statuses</option><option>New</option><option>Contacted</option><option>Qualified</option><option>Not relevant</option></select></div>
       <div class="table-wrap"><table><thead><tr><th>COMPANY / CONTACT</th><th>LOCATION</th><th>BUSINESS TYPE</th><th>EMAIL</th><th>FIT REVIEW</th><th>STATUS</th><th>EMAIL HISTORY</th><th></th></tr></thead><tbody id="leadRows"><tr><td colspan="8">Loading leads…</td></tr></tbody></table></div>
       <div class="table-foot"><span id="resultCount">Loading…</span><span>Sample records are fictional</span></div>
+    </section>
+
+    <section class="panel guide-panel" id="project-guide">
+      <div class="section-head"><div><span class="eyebrow">PROJECT GUIDE</span><h3>What ExportPilot can do today</h3><p>A practical overview of the current prototype, the export workflow it supports, and what can be built next.</p></div></div>
+      <div class="guide-grid">
+        <article class="guide-card"><span class="guide-number">01</span><h4>Manage buyer leads</h4><p>Add buyer/company details such as contact, designation, email, phone, website, country, state, city, product, source and notes. Search and filter saved records.</p><small>Available now</small></article>
+        <article class="guide-card"><span class="guide-number">02</span><h4>Import and organize data</h4><p>Import a CSV lead list, skip duplicate email/domain records, review basic B2B relevance hints, update outreach status and export records back to CSV.</p><small>Available now</small></article>
+        <article class="guide-card"><span class="guide-number">03</span><h4>Prepare product outreach</h4><p>Upload one product presentation PDF, open a personalized email draft in your mail app, and manually record drafts, sent messages, replies and follow-ups.</p><small>Available now — sending and logging are manual</small></article>
+        <article class="guide-card"><span class="guide-number">04</span><h4>Review the pipeline</h4><p>View total, new, contacted and qualified lead counts. Track each saved lead through New, Contacted, Qualified or Not relevant.</p><small>Available now</small></article>
+      </div>
+      <div class="goal-map"><h4>How this prototype addresses the client's goals</h4>
+        <div class="goal-row"><strong>Keep buyer information in one place</strong><span>Lead records, contact fields, CSV import and export provide a central working list.</span><b>Supported</b></div>
+        <div class="goal-row"><strong>Reduce duplicate and poor-quality entries</strong><span>Duplicate email/domain checks and basic email-format checks help clean the list; they do not verify inbox deliverability.</span><b>Partially supported</b></div>
+        <div class="goal-row"><strong>Identify relevant B2B prospects</strong><span>Rule-based hints flag likely business leads for human review; there is no live buyer discovery engine yet.</span><b>Partially supported</b></div>
+        <div class="goal-row"><strong>Send product information and manage follow-ups</strong><span>PDF storage, personalized mail drafts and manual activity history support the workflow; users send and log emails themselves.</span><b>Partially supported</b></div>
+        <div class="goal-row"><strong>Find buyers automatically across countries</strong><span>Live trade-data/API integrations and automatic company/contact discovery are not connected in this version.</span><b>Future development</b></div>
+      </div>
+      <div class="roadmap"><h4>What can be developed next</h4><ol>
+        <li><strong>Live buyer discovery:</strong> connect permitted trade directories, company databases and search APIs; let users choose product, country, state and city.</li>
+        <li><strong>Stronger verification:</strong> add provider-backed email verification, source links, freshness dates and confidence indicators.</li>
+        <li><strong>Smarter lead qualification:</strong> add AI-assisted company summaries and importer/wholesaler/distributor classification with human approval.</li>
+        <li><strong>Email integration:</strong> connect Gmail or another approved provider for consent-based sending, attachment handling, delivery status and reply capture.</li>
+        <li><strong>CRM and follow-up automation:</strong> reminders, scheduled follow-ups, templates, notes, team assignments and a complete communication timeline.</li>
+        <li><strong>Production foundation:</strong> database with persistent storage, user login/roles, secure file access, audit logs, backups and deployment monitoring.</li>
+        <li><strong>Analytics:</strong> source performance, country-wise lead counts, response rates and outreach conversion reports.</li>
+      </ol></div>
+      <p class="guide-note"><strong>Prototype boundary:</strong> The current demo records are fictional examples. ExportPilot is a workflow prototype, not a live verified buyer database. Use permitted data sources and follow privacy and anti-spam requirements.</p>
     </section>
     <section class="panel workflow" id="workflow"><div class="section-head"><div><span class="eyebrow">FROM DISCOVERY TO RELATIONSHIP</span><h3>Outreach workflow</h3></div></div><div class="steps"><div><b>01</b><strong>Discover</strong><small>Find companies through permitted sources.</small></div><div><b>02</b><strong>Validate</strong><small>Check fields, duplicates, and business fit.</small></div><div><b>03</b><strong>Review</strong><small>Confirm relevance before contacting.</small></div><div><b>04</b><strong>Reach out</strong><small>Prepare a tailored introduction.</small></div></div></section>
     <footer>ExportPilot · MVP prototype · No live buyer database connected</footer>
