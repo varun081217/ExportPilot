@@ -25,7 +25,8 @@ function renderRows() {
   }).join("") : '<tr><td colspan="7" class="empty">No matching buyers. Try another search or add a record.</td></tr>';
 }
 async function refresh() {
-  [leads, stats] = await Promise.all([api("/api/leads"), api("/api/stats")]);
+  const [nextLeads, stats] = await Promise.all([api("/api/leads"), api("/api/stats")]);
+  leads = nextLeads;
   $("totalStat").textContent = stats.total;
   $("newStat").textContent = stats.new;
   $("contactedStat").textContent = stats.contacted;
