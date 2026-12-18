@@ -2,6 +2,7 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, "data");
@@ -14,10 +15,11 @@ app.use(express.static(path.join(__dirname, "public")));
 app.use("/uploads", express.static(UPLOAD_DIR));
 
 const seedLeads = [
-  { id: "demo-1", company: "Lotus Wellness Supply", contact: "Jordan Lee", designation: "Purchasing Manager", email: "jordan@example.com", phone: "+1 555-0101", website: "https://lotus-wellness.example", country: "USA", state: "Texas", city: "Houston", product: "Singing bowls", type: "Wholesaler", source: "Demo data", status: "New", notes: "Fictional sample record for demonstration.", createdAt: new Date().toISOString(), emailHistory: [] },
-  { id: "demo-2", company: "Harmony Home & Decor", contact: "Taylor Morgan", designation: "Owner", email: "taylor@example.com", phone: "+1 555-0102", website: "https://harmony-decor.example", country: "USA", state: "Texas", city: "Houston", product: "Home decor", type: "Retailer", source: "Demo data", status: "Contacted", notes: "Fictional sample record for demonstration.", createdAt: new Date().toISOString(), emailHistory: [] },
-  { id: "demo-3", company: "Mindful Spaces Trading", contact: "Alex Rivera", designation: "Import Coordinator", email: "alex@example.com", phone: "+1 555-0103", website: "https://mindful-trading.example", country: "USA", state: "Texas", city: "Austin", product: "Meditation accessories", type: "Importer", source: "Demo data", status: "Qualified", notes: "Fictional sample record for demonstration.", createdAt: new Date().toISOString(), emailHistory: [] }
+  { id: "demo-1", company: "Lotus Wellness Supply", contact: "Jordan Lee", designation: "Purchasing Manager", email: "jordan@example.com", phone: "+1 555-0101", website: "https://lotus-wellness.example", country: "USA", state: "Texas", city: "Houston", product: "Singing bowls", type: "Wholesaler", source: "Demo data", sourceUrl: "", status: "New", notes: "Fictional sample record for demonstration.", createdAt: new Date().toISOString(), emailHistory: [] },
+  { id: "demo-2", company: "Harmony Home & Decor", contact: "Taylor Morgan", designation: "Owner", email: "taylor@example.com", phone: "+1 555-0102", website: "https://harmony-decor.example", country: "USA", state: "Texas", city: "Houston", product: "Home decor", type: "Retailer", source: "Demo data", sourceUrl: "", status: "Contacted", notes: "Fictional sample record for demonstration.", createdAt: new Date().toISOString(), emailHistory: [] },
+  { id: "demo-3", company: "Mindful Spaces Trading", contact: "Alex Rivera", designation: "Import Coordinator", email: "alex@example.com", phone: "+1 555-0103", website: "https://mindful-trading.example", country: "USA", state: "Texas", city: "Austin", product: "Meditation accessories", type: "Importer", source: "Demo data", sourceUrl: "", status: "Qualified", notes: "Fictional sample record for demonstration.", createdAt: new Date().toISOString(), emailHistory: [] }
 ];
+
 function ensureStore() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -37,30 +39,82 @@ function classifyLead(lead) {
   const text = [lead.company, lead.designation, lead.type, lead.product, lead.notes].join(" ").toLowerCase();
   const terms = ["import", "wholesale", "distribut", "retail", "buyer", "purchas", "trading", "store", "showroom"];
   const matched = terms.filter(term => text.includes(term));
-  return { category: matched.length ? "Potential B2B" : "Needs review", reason: matched.length ? "Business keywords: " + matched.join(", ") : "No clear buyer/business keywords found" };
+  return { category: matched.length ? "Potential B2B" : "Needs review", reason: matched.length ? "Business keywords: " + matched.join(", ") : "Review this business manually" };
 }
-function parseCsv(text) {
-  const rows = []; let row = [], cell = "", quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"' && quoted && text[i + 1] === '"') { cell += '"'; i++; }
-    else if (c === '"') quoted = !quoted;
-    else if (c === "," && !quoted) { row.push(cell); cell = ""; }
-    else if ((c === "\n" || c === "\r") && !quoted) {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell); if (row.some(v => v.trim())) rows.push(row); row = []; cell = "";
-    } else cell += c;
+
+app.get("/api/health", (_req, res) => res.json({
+  ok: true,
+  name: "ExportPilot API",
+  discoveryConfigured: Boolean(process.env.GOOGLE_PLACES_API_KEY)
+}));
+
+// Live business discovery using Google Places API (New). The key stays on the server.
+app.post("/api/discover", async (req, res) => {
+  const { product, country, state = "", city = "", businessType = "importers, wholesalers, distributors and retailers" } = req.body || {};
+  if (!String(product || "").trim() || !String(country || "").trim()) {
+    return res.status(400).json({ error: "Enter a product and country to search." });
   }
-  row.push(cell); if (row.some(v => v.trim())) rows.push(row);
-  if (rows.length < 2) return [];
-  const headers = rows.shift().map(x => x.trim().toLowerCase());
-  return rows.map(values => Object.fromEntries(headers.map((h, i) => [h, (values[i] || "").trim()])));
-}
-app.get("/api/health", (_req, res) => res.json({ ok: true, name: "ExportPilot API" }));
+  if (!process.env.GOOGLE_PLACES_API_KEY) {
+    return res.status(503).json({ error: "Live search is not configured yet. Add GOOGLE_PLACES_API_KEY in Render environment variables." });
+  }
+
+  const location = [city, state, country].filter(Boolean).join(", ");
+  const textQuery = [String(product).trim(), businessType, "in", location].join(" ").slice(0, 450);
+  try {
+    const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": process.env.GOOGLE_PLACES_API_KEY,
+        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.googleMapsUri,places.primaryTypeDisplayName,places.businessStatus"
+      },
+      body: JSON.stringify({ textQuery, pageSize: 20, languageCode: "en" }),
+      signal: AbortSignal.timeout(18000)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = data.error?.message || "Google Places search failed.";
+      return res.status(response.status === 403 ? 502 : 502).json({ error: message });
+    }
+
+    const existing = readLeads();
+    const seen = new Set();
+    const results = (data.places || []).map(place => {
+      const company = place.displayName?.text || "";
+      const website = place.websiteUri || "";
+      const domain = normalizeDomain(website);
+      const key = domain || company.toLowerCase() + "|" + (place.formattedAddress || "").toLowerCase();
+      if (!company || seen.has(key)) return null;
+      seen.add(key);
+      const saved = existing.some(lead =>
+        (domain && normalizeDomain(lead.website || "") === domain) ||
+        lead.company.toLowerCase() === company.toLowerCase()
+      );
+      return {
+        placeId: place.id || "",
+        company,
+        address: place.formattedAddress || "",
+        phone: place.internationalPhoneNumber || place.nationalPhoneNumber || "",
+        website,
+        businessType: place.primaryTypeDisplayName?.text || "",
+        businessStatus: place.businessStatus || "",
+        source: "Google Maps / Places",
+        sourceUrl: place.googleMapsUri || (place.id ? "https://www.google.com/maps/search/?api=1&query=Google&query_place_id=" + encodeURIComponent(place.id) : ""),
+        saved
+      };
+    }).filter(Boolean);
+
+    res.json({ query: textQuery, count: results.length, results, provider: "Google Places" });
+  } catch (error) {
+    const timeout = error.name === "TimeoutError" || error.name === "AbortError";
+    res.status(502).json({ error: timeout ? "The search provider took too long. Please try again." : "Could not reach Google Places. Check the API key and try again." });
+  }
+});
+
 app.get("/api/leads", (req, res) => {
   const q = String(req.query.q || "").toLowerCase(), status = String(req.query.status || "");
   res.json(readLeads().filter(lead => {
-    const haystack = [lead.company, lead.contact, lead.email, lead.product, lead.country, lead.state, lead.city, lead.type].join(" ").toLowerCase();
+    const haystack = [lead.company, lead.contact, lead.email, lead.product, lead.country, lead.state, lead.city, lead.type, lead.phone].join(" ").toLowerCase();
     return (!q || haystack.includes(q)) && (!status || lead.status === status);
   }).map(lead => ({ ...lead, classification: classifyLead(lead) })));
 });
@@ -69,15 +123,27 @@ app.get("/api/stats", (_req, res) => {
   res.json({ total: leads.length, new: leads.filter(x => x.status === "New").length, contacted: leads.filter(x => x.status === "Contacted").length, qualified: leads.filter(x => x.status === "Qualified").length, needsReview: leads.filter(x => classifyLead(x).category === "Needs review").length });
 });
 app.post("/api/leads", (req, res) => {
-  const body = req.body || {}, required = ["company", "email", "country"];
-  const missing = required.filter(key => !String(body[key] || "").trim());
+  const body = req.body || {};
+  const missing = ["company", "country"].filter(key => !String(body[key] || "").trim());
   if (missing.length) return res.status(400).json({ error: "Required fields: " + missing.join(", ") });
-  const email = String(body.email).trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Enter an email address in a valid format." });
+  const email = String(body.email || "").trim().toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Enter an email address in a valid format." });
   const leads = readLeads(), domain = normalizeDomain(body.website || "");
-  const duplicate = leads.find(x => x.email.toLowerCase() === email || (domain && normalizeDomain(x.website || "") === domain));
-  if (duplicate) return res.status(409).json({ error: "Possible duplicate email or website domain.", duplicateId: duplicate.id });
-  const lead = { id: crypto.randomUUID(), company: String(body.company).trim(), contact: String(body.contact || "").trim(), designation: String(body.designation || "").trim(), email, phone: String(body.phone || "").trim(), website: String(body.website || "").trim(), country: String(body.country).trim(), state: String(body.state || "").trim(), city: String(body.city || "").trim(), product: String(body.product || "").trim(), type: String(body.type || "Unknown").trim(), source: String(body.source || "Manually added").trim(), status: "New", notes: String(body.notes || "").trim(), createdAt: new Date().toISOString(), emailHistory: [] };
+  const duplicate = leads.find(x =>
+    (email && x.email && x.email.toLowerCase() === email) ||
+    (domain && normalizeDomain(x.website || "") === domain) ||
+    x.company.toLowerCase() === String(body.company).trim().toLowerCase()
+  );
+  if (duplicate) return res.status(409).json({ error: "This business may already be saved.", duplicateId: duplicate.id });
+  const lead = {
+    id: crypto.randomUUID(), company: String(body.company).trim(),
+    contact: String(body.contact || "").trim(), designation: String(body.designation || "").trim(),
+    email, phone: String(body.phone || "").trim(), website: String(body.website || "").trim(),
+    country: String(body.country).trim(), state: String(body.state || "").trim(), city: String(body.city || "").trim(),
+    product: String(body.product || "").trim(), type: String(body.type || "Unknown").trim(),
+    source: String(body.source || "Manually added").trim(), sourceUrl: String(body.sourceUrl || "").trim(),
+    status: "New", notes: String(body.notes || "").trim(), createdAt: new Date().toISOString(), emailHistory: []
+  };
   leads.unshift(lead); writeLeads(leads);
   res.status(201).json({ ...lead, classification: classifyLead(lead) });
 });
@@ -119,24 +185,6 @@ app.post("/api/presentation", (req, res) => {
   const meta = { name: path.basename(name), filename, url: "/uploads/" + filename, size: buffer.length, uploadedAt: new Date().toISOString() };
   fs.writeFileSync(PRESENTATION_META, JSON.stringify(meta, null, 2));
   res.status(201).json({ uploaded: true, ...meta });
-});
-app.post("/api/import-leads", (req, res) => {
-  const { name, data } = req.body || {};
-  if (!name || !String(name).toLowerCase().endsWith(".csv") || !data) return res.status(400).json({ error: "Upload a CSV lead file." });
-  const decoded = Buffer.from(String(data), "base64").toString("utf8");
-  if (decoded.length > 5 * 1024 * 1024) return res.status(413).json({ error: "CSV must be 5 MB or smaller." });
-  const records = parseCsv(decoded);
-  if (!records.length) return res.status(400).json({ error: "CSV has no data rows or headers." });
-  const leads = readLeads(); let added = 0, skipped = 0;
-  for (const row of records) {
-    const company = row.company || row["company name"] || "", email = String(row.email || "").toLowerCase(), country = row.country || "";
-    if (!company || !country || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { skipped++; continue; }
-    const domain = normalizeDomain(row.website || "");
-    if (leads.some(x => x.email.toLowerCase() === email || (domain && normalizeDomain(x.website || "") === domain))) { skipped++; continue; }
-    leads.unshift({ id: crypto.randomUUID(), company, contact: row.contact || row["contact person"] || "", designation: row.designation || "", email, phone: row.phone || "", website: row.website || "", country, state: row.state || "", city: row.city || "", product: row.product || "", type: row.type || row["business type"] || "Unknown", source: "CSV import: " + path.basename(name), status: "New", notes: row.notes || "", createdAt: new Date().toISOString(), emailHistory: [] });
-    added++;
-  }
-  writeLeads(leads); res.json({ added, skipped, totalRows: records.length });
 });
 app.delete("/api/leads/:id", (req, res) => {
   const leads = readLeads(), next = leads.filter(x => x.id !== req.params.id);
