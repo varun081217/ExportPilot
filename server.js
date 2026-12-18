@@ -103,7 +103,7 @@ app.post("/api/discover", async (req, res) => {
     const homeDecorSearch = /home|decor|furniture|interior|house|lighting|rug|carpet|curtain/i.test(String(product));
     const shopFilter = homeDecorSearch ? '["shop"~"furniture|interior_decoration|houseware|gift|antiques|art|lighting|carpet|curtain|bed"]' : '["shop"]';
     const query = '[out:json][timeout:60];(nwr["name"]' + shopFilter + '(' + bbox + ');nwr["name"]["office"~"company|commercial|wholesale|trade"](' + bbox + ');nwr["name"]["industrial"](' + bbox + ');nwr["name"]["wholesale"](' + bbox + ');nwr["name"]["amenity"~"marketplace|commercial"](' + bbox + '););out center tags 80;';
-    const endpoints = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+    const endpoints = ["https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter"];
     let data = null, lastError = null;
     for (const endpoint of endpoints) {
       try {
@@ -113,7 +113,13 @@ app.post("/api/discover", async (req, res) => {
           body: "data=" + encodeURIComponent(query), signal: AbortSignal.timeout(35000)
         });
         const raw = await response.text();
-        try { data = JSON.parse(raw); } catch (error) { throw new Error("Business listing provider returned non-JSON (HTTP " + response.status + "): " + raw.slice(0, 160)); }
+        try {
+          data = JSON.parse(raw);
+        } catch (error) {
+          const contentType = response.headers.get("content-type") || "unknown content type";
+          const preview = raw.replace(/\\s+/g, " ").slice(0, 220);
+          throw new Error("Overpass endpoint returned non-JSON (HTTP " + response.status + ", " + contentType + "): " + preview);
+        }
         if (!response.ok) throw new Error("Public business data server is busy (HTTP " + response.status + ").");
         break;
       } catch (error) { lastError = error; }
