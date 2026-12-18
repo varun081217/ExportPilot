@@ -34,6 +34,7 @@ function renderDiscovery() {
         (item.saved ? '<span class="pill good">Already saved</span>' : '') + '</div>' +
         '<p class="business-address">' + escapeHtml(item.address || "Address not listed") + '</p>' +
         '<div class="business-contact"><span>☎ ' + escapeHtml(item.phone || "Phone not listed") + '</span>' +
+        (item.email ? '<span>✉ ' + escapeHtml(item.email) + '</span>' : '<span>Email not listed</span>') +
         (website ? '<a href="' + escapeHtml(website) + '" target="_blank" rel="noopener">Website ↗</a>' : '<span>Website not listed</span>') +
         (source ? '<a href="' + escapeHtml(source) + '" target="_blank" rel="noopener">Source listing ↗</a>' : '') + '</div></div>' +
         '<button class="primary save-result" data-save-result="' + index + '" ' + (item.saved ? 'disabled' : '') + '>' + (item.saved ? 'Saved' : '＋ Save buyer') + '</button></article>';
