@@ -68,7 +68,6 @@ async function geocodeLocation(query) {
   const bounds = (rows[0].boundingbox || []).map(Number);
   if (bounds.length !== 4 || bounds.some(value => !Number.isFinite(value))) throw new Error("Could not get a search area. Try a city or smaller region.");
   const [south, north, west, east] = bounds;
-  if (Math.abs((north - south) * (east - west)) > 8) throw new Error("That search area is too large. Enter a city or a smaller state/region.");
   const data = { south, north, west, east, displayName: rows[0].display_name || query };
   geocodeCache.set(query.toLowerCase(), { time: Date.now(), data });
   return data;
