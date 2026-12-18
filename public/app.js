@@ -9,7 +9,7 @@ async function api(url, options = {}) {
   try {
     data = raw ? JSON.parse(raw) : {};
   } catch {
-    const preview = raw.replace(/\\s+/g, " ").slice(0, 180);
+    const preview = raw.replace(/\s+/g, " ").slice(0, 180);
     throw new Error("The server returned a non-JSON response for " + url + " (HTTP " + response.status + "). Response: " + preview);
   }
   if (!response.ok) throw new Error(data.error || "Request failed (HTTP " + response.status + ")");
@@ -61,7 +61,6 @@ async function searchBuyers(event) {
     product: $("discoveryProduct").value.trim(),
     country: $("discoveryCountry").value.trim(),
     state: $("discoveryState").value.trim(),
-    city: $("discoveryCity").value.trim(),
     businessType: $("businessType").value
   };
   if (!payload.product || !payload.country) return;
@@ -94,7 +93,7 @@ $("discoveryResults").addEventListener("click", async event => {
     await api("/api/leads", { method: "POST", body: JSON.stringify({
       company: item.company, phone: item.phone, website: item.website,
       country: $("discoveryCountry").value.trim(), state: $("discoveryState").value.trim(),
-      city: $("discoveryCity").value.trim(), product: $("discoveryProduct").value.trim(),
+      product: $("discoveryProduct").value.trim(),
       type: item.businessType || $("businessType").value, source: item.source,
       sourceUrl: item.sourceUrl, notes: "Found through free OpenStreetMap discovery. Verify buyer relevance and contact details before outreach."
     }) });
