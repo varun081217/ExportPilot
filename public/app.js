@@ -44,9 +44,8 @@ async function checkSearchSetup() {
   try {
     const health = await api("/api/health");
     const providers = health.providers || {};
-    const labels = [providers.places ? "Google Maps" : "", providers.webSearch ? "Google Search" : ""].filter(Boolean);
-    $("providerStatus").textContent = labels.length ? labels.join(" + ") + " connected" : "API keys needed";
-    $("providerStatus").className = labels.length ? "tag connected" : "tag";
+    $("providerStatus").textContent = "Free public data · no API key";
+    $("providerStatus").className = "tag connected";
   } catch { $("providerStatus").textContent = "Search setup unavailable"; }
 }
 async function searchBuyers(event) {
@@ -61,7 +60,7 @@ async function searchBuyers(event) {
   if (!payload.product || !payload.country) return;
   const button = $("searchBuyersBtn");
   button.disabled = true; button.textContent = "Searching…";
-  $("discoveryMessage").textContent = "Searching public business listings. This may take a few seconds.";
+  $("discoveryMessage").textContent = "Searching free public business listings. This may take a little longer.";
   $("discoveryResults").innerHTML = "";
   try {
     const result = await api("/api/discover", { method: "POST", body: JSON.stringify(payload) });
@@ -90,7 +89,7 @@ $("discoveryResults").addEventListener("click", async event => {
       country: $("discoveryCountry").value.trim(), state: $("discoveryState").value.trim(),
       city: $("discoveryCity").value.trim(), product: $("discoveryProduct").value.trim(),
       type: item.businessType || $("businessType").value, source: item.source,
-      sourceUrl: item.sourceUrl, notes: "Found through live business search. Verify buyer relevance and contact details before outreach."
+      sourceUrl: item.sourceUrl, notes: "Found through free OpenStreetMap discovery. Verify buyer relevance and contact details before outreach."
     }) });
     item.saved = true; renderDiscovery(); await refresh();
   } catch (error) {
