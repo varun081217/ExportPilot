@@ -115,7 +115,8 @@ app.post("/api/discover", async (req, res) => {
     const response = await fetch("https://serpapi.com/search.json?" + params.toString(), { signal: AbortSignal.timeout(18000) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.error) throw new Error(data.error || "Google web search failed.");
-    const localItems = Array.isArray(data.local_results?.places) ? data.local_results.places : (Array.isArray(data.local_results) ? data.local_results : []);\n    const local = localItems.map(item => ({
+    const localItems = Array.isArray(data.local_results?.places) ? data.local_results.places : (Array.isArray(data.local_results) ? data.local_results : []);
+    const local = localItems.map(item => ({
       company: item.title || "",
       address: item.address || "",
       phone: item.phone || "",
