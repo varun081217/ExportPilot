@@ -1,6 +1,7 @@
-const $ = (id) => document.getElementById(id);
-let leads = [], currentHistoryLead = null;
+const $ = id => document.getElementById(id);
+let leads = [], currentHistoryLead = null, discoveryResults = [];
 const statuses = ["New", "Contacted", "Qualified", "Not relevant"];
+
 async function api(url, options = {}) {
   const response = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
   const data = await response.json();
@@ -18,18 +19,103 @@ function fileBase64(file) {
     reader.readAsDataURL(file);
   });
 }
+function safeUrl(value = "") {
+  try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) ? url.href : ""; }
+  catch { return ""; }
+}
+function renderDiscovery() {
+  const container = $("discoveryResults");
+  if (!discoveryResults.length) { container.innerHTML = ""; return; }
+  container.innerHTML = '<div class="results-heading"><strong>' + discoveryResults.length + ' businesses found</strong><span>Open each source to verify details</span></div>' +
+    discoveryResults.map((item, index) => {
+      const source = safeUrl(item.sourceUrl), website = safeUrl(item.website);
+      return '<article class="business-result"><div class="business-main"><div class="business-title"><strong>' + escapeHtml(item.company) + '</strong>' +
+        (item.businessType ? '<span class="pill">' + escapeHtml(item.businessType) + '</span>' : '') +
+        (item.saved ? '<span class="pill good">Already saved</span>' : '') + '</div>' +
+        '<p class="business-address">' + escapeHtml(item.address || "Address not listed") + '</p>' +
+        '<div class="business-contact"><span>☎ ' + escapeHtml(item.phone || "Phone not listed") + '</span>' +
+        (website ? '<a href="' + escapeHtml(website) + '" target="_blank" rel="noopener">Website ↗</a>' : '<span>Website not listed</span>') +
+        (source ? '<a href="' + escapeHtml(source) + '" target="_blank" rel="noopener">Source listing ↗</a>' : '') + '</div></div>' +
+        '<button class="primary save-result" data-save-result="' + index + '" ' + (item.saved ? 'disabled' : '') + '>' + (item.saved ? 'Saved' : '＋ Save buyer') + '</button></article>';
+    }).join("");
+}
+async function checkSearchSetup() {
+  try {
+    const health = await api("/api/health");
+    $("providerStatus").textContent = health.discoveryConfigured ? "Google Places connected" : "API key needed";
+    $("providerStatus").className = health.discoveryConfigured ? "tag connected" : "tag";
+  } catch { $("providerStatus").textContent = "Search setup unavailable"; }
+}
+async function searchBuyers(event) {
+  event.preventDefault();
+  const payload = {
+    product: $("discoveryProduct").value.trim(),
+    country: $("discoveryCountry").value.trim(),
+    state: $("discoveryState").value.trim(),
+    city: $("discoveryCity").value.trim(),
+    businessType: $("businessType").value
+  };
+  if (!payload.product || !payload.country) return;
+  const button = $("searchBuyersBtn");
+  button.disabled = true; button.textContent = "Searching…";
+  $("discoveryMessage").textContent = "Searching public business listings. This may take a few seconds.";
+  $("discoveryResults").innerHTML = "";
+  try {
+    const result = await api("/api/discover", { method: "POST", body: JSON.stringify(payload) });
+    discoveryResults = result.results || [];
+    $("discoveryMessage").textContent = discoveryResults.length
+      ? 'Search completed for: ' + result.query
+      : 'No businesses were returned. Try a broader product or location.';
+    renderDiscovery();
+  } catch (error) {
+    discoveryResults = [];
+    $("discoveryMessage").textContent = error.message;
+  } finally {
+    button.disabled = false; button.textContent = "⌕ Search buyers";
+  }
+}
+$("discoveryForm").addEventListener("submit", searchBuyers);
+$("discoveryResults").addEventListener("click", async event => {
+  const button = event.target.closest("[data-save-result]");
+  if (!button) return;
+  const item = discoveryResults[Number(button.dataset.saveResult)];
+  if (!item) return;
+  button.disabled = true; button.textContent = "Saving…";
+  try {
+    await api("/api/leads", { method: "POST", body: JSON.stringify({
+      company: item.company, phone: item.phone, website: item.website,
+      country: $("discoveryCountry").value.trim(), state: $("discoveryState").value.trim(),
+      city: $("discoveryCity").value.trim(), product: $("discoveryProduct").value.trim(),
+      type: item.businessType || $("businessType").value, source: item.source,
+      sourceUrl: item.sourceUrl, notes: "Found through live business search. Verify buyer relevance and contact details before outreach."
+    }) });
+    item.saved = true; renderDiscovery(); await refresh();
+  } catch (error) {
+    button.disabled = false; button.textContent = error.message.includes("already saved") ? "Already saved" : "Try again";
+    if (error.message.includes("already saved")) { item.saved = true; renderDiscovery(); }
+  }
+});
 function renderRows() {
   const q = $("searchInput").value.trim().toLowerCase(), status = $("statusFilter").value;
   const shown = leads.filter(lead => {
-    const content = [lead.company, lead.contact, lead.email, lead.city, lead.product, lead.country].join(" ").toLowerCase();
+    const content = [lead.company, lead.contact, lead.email, lead.phone, lead.city, lead.product, lead.country].join(" ").toLowerCase();
     return (!q || content.includes(q)) && (!status || lead.status === status);
   });
   $("resultCount").textContent = shown.length + " records shown";
   $("leadRows").innerHTML = shown.length ? shown.map(lead => {
     const fit = lead.classification || { category: "Needs review", reason: "Review manually" };
     const statusOptions = statuses.map(s => '<option ' + (lead.status === s ? "selected" : "") + '>' + s + '</option>').join("");
-    return '<tr><td><strong>' + escapeHtml(lead.company) + '</strong><small>' + escapeHtml(lead.contact || "Contact not listed") + (lead.designation ? " · " + escapeHtml(lead.designation) : "") + '</small></td><td>' + escapeHtml([lead.city, lead.state, lead.country].filter(Boolean).join(", ")) + '</td><td>' + escapeHtml(lead.type || "Unspecified") + '</td><td><a class="email-link" href="#" data-email="' + escapeHtml(lead.id) + '">' + escapeHtml(lead.email) + '</a></td><td><span class="pill ' + (fit.category === "Potential B2B" ? "good" : "warn") + '">' + escapeHtml(fit.category) + '</span><small title="' + escapeHtml(fit.reason) + '">' + escapeHtml(fit.reason) + '</small></td><td><select class="status-select" data-status="' + escapeHtml(lead.id) + '">' + statusOptions + '</select></td><td><button class="secondary history-btn" data-history="' + escapeHtml(lead.id) + '">History (' + ((lead.emailHistory || []).length) + ')</button></td><td><button class="delete-btn" data-delete="' + escapeHtml(lead.id) + '" title="Delete lead">×</button></td></tr>';
-  }).join("") : '<tr><td colspan="8" class="empty">No matching buyers. Try another search or add a record.</td></tr>';
+    const source = safeUrl(lead.sourceUrl), website = safeUrl(lead.website);
+    const emailCell = lead.email ? '<a class="email-link" href="#" data-email="' + escapeHtml(lead.id) + '">' + escapeHtml(lead.email) + '</a>' : '<small>Not listed</small>';
+    return '<tr><td><strong>' + escapeHtml(lead.company) + '</strong><small>' + escapeHtml(lead.contact || "Contact not listed") + (lead.designation ? " · " + escapeHtml(lead.designation) : "") + '</small></td>' +
+      '<td>' + escapeHtml([lead.city, lead.state, lead.country].filter(Boolean).join(", ")) + '</td><td>' + escapeHtml(lead.phone || "Not listed") + '</td><td>' + emailCell + '</td>' +
+      '<td>' + (website ? '<a class="email-link" href="' + escapeHtml(website) + '" target="_blank" rel="noopener">Website ↗</a>' : '<small>No website</small>') +
+      (source ? '<small><a href="' + escapeHtml(source) + '" target="_blank" rel="noopener">Source ↗</a></small>' : '') + '</td>' +
+      '<td><span class="pill ' + (fit.category === "Potential B2B" ? "good" : "warn") + '">' + escapeHtml(fit.category) + '</span><small title="' + escapeHtml(fit.reason) + '">' + escapeHtml(fit.reason) + '</small></td>' +
+      '<td><select class="status-select" data-status="' + escapeHtml(lead.id) + '">' + statusOptions + '</select></td>' +
+      '<td><button class="secondary history-btn" data-history="' + escapeHtml(lead.id) + '">History (' + ((lead.emailHistory || []).length) + ')</button></td>' +
+      '<td><button class="delete-btn" data-delete="' + escapeHtml(lead.id) + '" title="Delete lead">×</button></td></tr>';
+  }).join("") : '<tr><td colspan="9" class="empty">No saved buyers yet. Search for businesses above.</td></tr>';
 }
 async function refresh() {
   const [nextLeads, stats] = await Promise.all([api("/api/leads"), api("/api/stats")]);
@@ -41,7 +127,7 @@ async function refresh() {
 async function refreshPresentation() {
   const p = await api("/api/presentation");
   $("pdfStatus").innerHTML = p.uploaded
-    ? 'Uploaded: <strong>' + escapeHtml(p.name) + '</strong> · <a href="' + encodeURI(p.url) + '" target="_blank" rel="noopener">View / download PDF</a>'
+    ? 'Uploaded: <strong>' + escapeHtml(p.name) + '</strong> · <a href="' + escapeHtml(p.url) + '" target="_blank" rel="noopener">View / download PDF</a>'
     : "No presentation uploaded.";
 }
 $("searchInput").addEventListener("input", renderRows);
@@ -65,10 +151,10 @@ $("leadRows").addEventListener("click", async event => {
   const emailId = event.target.dataset.email;
   if (emailId) {
     event.preventDefault();
-    const lead = leads.find(x => x.id === emailId); if (!lead) return;
+    const lead = leads.find(x => x.id === emailId); if (!lead || !lead.email) return;
     const subject = "Product enquiry: " + (lead.product || "our products");
     const body = "Hello " + (lead.contact || "there") + ",\n\nI am reaching out from [Your Company], an exporter based in India. We would like to introduce our " + (lead.product || "product range") + " and explore whether it may fit " + lead.company + "'s requirements.\n\nPlease find our product presentation attached, and let me know if you would like pricing details.\n\nRegards,\n[Your Name]\n[Your Company]";
-    try { await api("/api/leads/" + encodeURIComponent(emailId) + "/history", { method: "POST", body: JSON.stringify({ subject, outcome: "Draft prepared", notes: "Personalized email draft opened. Attach the uploaded PDF manually before sending." }) }); await refresh(); }
+    try { await api("/api/leads/" + encodeURIComponent(emailId) + "/history", { method: "POST", body: JSON.stringify({ subject, outcome: "Draft prepared", notes: "Email draft opened. Attach the uploaded PDF manually before sending." }) }); await refresh(); }
     catch (error) { alert(error.message); }
     window.location.href = "mailto:" + encodeURIComponent(lead.email) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
     return;
@@ -76,7 +162,7 @@ $("leadRows").addEventListener("click", async event => {
   const historyId = event.target.dataset.history;
   if (historyId) { await openHistory(historyId); return; }
   const id = event.target.dataset.delete;
-  if (id && confirm("Delete this lead?")) {
+  if (id && confirm("Delete this buyer?")) {
     try { await api("/api/leads/" + encodeURIComponent(id), { method: "DELETE" }); await refresh(); }
     catch (error) { alert(error.message); }
   }
@@ -105,24 +191,9 @@ $("uploadPdfBtn").addEventListener("click", async () => {
   try {
     $("pdfStatus").textContent = "Uploading…";
     const result = await api("/api/presentation", { method: "POST", body: JSON.stringify({ name: file.name, data: await fileBase64(file) }) });
-    $("pdfStatus").innerHTML = 'Uploaded: <strong>' + escapeHtml(result.name) + '</strong> · <a href="' + encodeURI(result.url) + '" target="_blank" rel="noopener">View / download PDF</a>';
+    $("pdfStatus").innerHTML = 'Uploaded: <strong>' + escapeHtml(result.name) + '</strong> · <a href="' + escapeHtml(result.url) + '" target="_blank" rel="noopener">View / download PDF</a>';
   } catch (error) { $("pdfStatus").textContent = error.message; }
 });
-$("importCsvBtn").addEventListener("click", async () => {
-  const file = $("csvInput").files[0]; if (!file) { $("csvStatus").textContent = "Choose a CSV file first."; return; }
-  if (file.size > 5 * 1024 * 1024) { $("csvStatus").textContent = "CSV must be 5 MB or smaller."; return; }
-  try {
-    $("csvStatus").textContent = "Importing…";
-    const result = await api("/api/import-leads", { method: "POST", body: JSON.stringify({ name: file.name, data: await fileBase64(file) }) });
-    $("csvStatus").textContent = "Imported " + result.added + " leads; skipped " + result.skipped + " of " + result.totalRows + " rows (invalid or duplicate).";
-    $("csvInput").value = ""; await refresh();
-  } catch (error) { $("csvStatus").textContent = error.message; }
-});
-$("exportBtn").addEventListener("click", () => {
-  const columns = ["company", "contact", "designation", "email", "phone", "website", "country", "state", "city", "product", "type", "source", "status", "notes"];
-  const csv = [columns.join(","), ...leads.map(lead => columns.map(key => '"' + String(lead[key] || "").replace(/"/g, '""') + '"').join(","))].join("\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a"); link.href = url; link.download = "exportpilot-leads.csv"; link.click(); URL.revokeObjectURL(url);
-});
-refresh().catch(error => { $("leadRows").innerHTML = '<tr><td colspan="8" class="empty">' + escapeHtml(error.message) + '</td></tr>'; });
+refresh().catch(error => { $("leadRows").innerHTML = '<tr><td colspan="9" class="empty">' + escapeHtml(error.message) + '</td></tr>'; });
 refreshPresentation().catch(error => { $("pdfStatus").textContent = error.message; });
+checkSearchSetup();
