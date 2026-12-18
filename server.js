@@ -169,7 +169,11 @@ app.post("/api/discover", async (req, res) => {
       }
     }
     const existing = readLeads();
-    const results = Array.from(merged.values()).map(item => {
+    // Only show businesses with at least one usable direct contact method.
+    const contactableBusinesses = Array.from(merged.values()).filter(item =>
+      Boolean(String(item.phone || "").trim() || String(item.email || "").trim())
+    );
+    const results = contactableBusinesses.map(item => {
       const domain = normalizeDomain(item.website || "");
       const saved = existing.some(lead => (domain && normalizeDomain(lead.website || "") === domain) || lead.company.toLowerCase() === item.company.toLowerCase());
       return { ...item, saved };
