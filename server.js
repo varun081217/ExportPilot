@@ -103,8 +103,9 @@ app.post("/api/discover", async (req, res) => {
     const homeDecorSearch = /home|decor|furniture|interior|house|lighting|rug|carpet|curtain/i.test(String(product));
     const shopFilter = homeDecorSearch ? '["shop"~"furniture|interior_decoration|houseware|gift|antiques|art|lighting|carpet|curtain|bed"]' : '["shop"]';
     const query = '[out:json][timeout:60];(nwr["name"]' + shopFilter + '(' + bbox + ');nwr["name"]["office"~"company|commercial|wholesale|trade"](' + bbox + ');nwr["name"]["industrial"](' + bbox + ');nwr["name"]["wholesale"](' + bbox + ');nwr["name"]["amenity"~"marketplace|commercial"](' + bbox + '););out center tags 80;';
-    const endpoints = ["https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter"];
+    const endpoints = ["https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
     let data = null, lastError = null;
+    const endpointErrors = [];
     for (const endpoint of endpoints) {
       try {
         const response = await fetch(endpoint, {
@@ -122,9 +123,14 @@ app.post("/api/discover", async (req, res) => {
         }
         if (!response.ok) throw new Error("Public business data server is busy (HTTP " + response.status + ").");
         break;
-      } catch (error) { lastError = error; }
+      } catch (error) {
+        lastError = error;
+        const cause = error.cause;
+        const detail = cause?.code ? error.message + " (" + cause.code + ")" : error.message;
+        endpointErrors.push(new URL(endpoint).host + ": " + detail);
+      }
     }
-    if (!data) throw new Error(lastError?.message || "Free business search is temporarily unavailable. Please try again.");
+    if (!data) throw new Error("Could not connect to any free OpenStreetMap business server. " + endpointErrors.join(" | "));
     const merged = new Map();
     for (const element of (data.elements || [])) {
       const item = osmBusiness(element, area.displayName);
