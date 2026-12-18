@@ -60,8 +60,11 @@ async function geocodeLocation(query) {
   const url = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q: query, format: "jsonv2", limit: "1", addressdetails: "1" });
   const response = await fetch(url, { headers: { "User-Agent": "ExportPilot/1.0 (free business discovery tool)" }, signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error("Free location search is temporarily unavailable. Try again later.");
-  const rows = await response.json();
-  if (!rows.length) throw new Error("Could not find that location. Check the country, state or city spelling.");
+  const raw = await response.text();
+  let rows;
+  try { rows = JSON.parse(raw); } catch (error) { throw new Error("Location provider returned non-JSON (HTTP " + response.status + "): " + raw.slice(0, 160)); }
+  if (!response.ok) throw new Error("Location search unavailable (HTTP " + response.status + ").");
+  if (!rows.length) throw new Error("Could not find that state. Check its spelling.");
   const bounds = (rows[0].boundingbox || []).map(Number);
   if (bounds.length !== 4 || bounds.some(value => !Number.isFinite(value))) throw new Error("Could not get a search area. Try a city or smaller region.");
   const [south, north, west, east] = bounds;
@@ -93,8 +96,8 @@ function osmBusiness(element, location) {
 app.post("/api/discover", async (req, res) => {
   const { product, country, state = "", city = "", businessType = "all buyer types" } = req.body || {};
   if (!String(product || "").trim() || !String(country || "").trim()) return res.status(400).json({ error: "Enter a product and country to search." });
-  if (!String(state).trim() && !String(city).trim()) return res.status(400).json({ error: "For free search, enter at least a state or city. Country-only searches are too large for public data servers." });
-  const location = [city, state, country].filter(Boolean).join(", ");
+  if (!String(state).trim()) return res.status(400).json({ error: "Select a US state to search." });
+  const location = [state, country].filter(Boolean).join(", ");
   try {
     const area = await geocodeLocation(location);
     const bbox = [area.south, area.west, area.north, area.east].join(",");
@@ -108,8 +111,10 @@ app.post("/api/discover", async (req, res) => {
           headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "User-Agent": "ExportPilot/1.0" },
           body: "data=" + encodeURIComponent(query), signal: AbortSignal.timeout(35000)
         });
-        if (!response.ok) throw new Error("Public business data server is busy.");
-        data = await response.json(); break;
+        const raw = await response.text();
+        try { data = JSON.parse(raw); } catch (error) { throw new Error("Business listing provider returned non-JSON (HTTP " + response.status + "): " + raw.slice(0, 160)); }
+        if (!response.ok) throw new Error("Public business data server is busy (HTTP " + response.status + ").");
+        break;
       } catch (error) { lastError = error; }
     }
     if (!data) throw new Error(lastError?.message || "Free business search is temporarily unavailable. Please try again.");
