@@ -8,11 +8,19 @@
 <body>
   <aside class="sidebar">
     <div class="brand"><span class="brand-mark">E</span><span>Export<span class="muted-brand">Pilot</span></span></div>
-    <p class="nav-label">WORKSPACE</p><a class="nav-item active" href="#">▦ <span>Overview</span></a><a class="nav-item" href="#leads">◎ <span>Buyer leads</span></a><a class="nav-item" href="#documents">▤ <span>Documents</span></a><a class="nav-item" href="#workflow">↗ <span>Outreach</span></a><a class="nav-item" href="#project-guide">ⓘ <span>Project guide</span></a>
+    <p class="nav-label">WORKSPACE</p>
+    <a class="nav-item active" href="#">▦ <span>Overview</span></a>
+    <a class="nav-item" href="#leads">◎ <span>Buyer leads</span></a>
+    <a class="nav-item" href="#documents">▤ <span>Documents</span></a>
+    <a class="nav-item" href="#workflow">↗ <span>Outreach</span></a>
+    <a class="nav-item" href="#project-guide">ⓘ <span>Project guide</span></a>
     <div class="sidebar-bottom"><div class="avatar">EP</div><div><strong>Export workspace</strong><small>Starter prototype</small></div></div>
   </aside>
   <main class="main">
-    <header class="topbar"><div><span class="eyebrow">EXPORT INTELLIGENCE / WORKSPACE</span><h1>Buyer discovery</h1></div><div class="top-actions"><span class="live-dot">Demo environment</span><button class="primary" id="addLeadBtn">＋ Add buyer</button></div></header>
+    <header class="topbar">
+      <div><span class="eyebrow">EXPORT INTELLIGENCE / WORKSPACE</span><h1>Buyer discovery</h1></div>
+      <div class="top-actions"><button class="primary" id="addLeadBtn">＋ Add buyer</button></div>
+    </header>
     <section class="hero"><div><span class="eyebrow light">MARKET EXPLORER</span><h2>Find the right buyers.<br><em>Build better trade relationships.</em></h2><p>Organize prospects, review business fit, and manage your outreach pipeline in one place.</p></div><div class="hero-art"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="globe">◎</div><span class="pin pin-one">US</span><span class="pin pin-two">IN</span></div></section>
     <section class="panel document-panel" id="documents"><div class="section-head"><div><span class="eyebrow">SALES ENABLEMENT</span><h3>Product presentation & lead import</h3><p>Keep your product catalogue ready and bring existing prospect lists into the workspace.</p></div></div><div class="document-grid">
       <div class="upload-card"><strong>Product presentation (PDF)</strong><p>Upload one PDF catalogue or presentation, up to 8 MB.</p><div class="upload-actions"><input type="file" id="pdfInput" accept="application/pdf,.pdf"><button class="primary" id="uploadPdfBtn">Upload PDF</button></div><div class="upload-result" id="pdfStatus">No presentation uploaded.</div></div>
@@ -59,4 +67,26 @@
     <label>Company name *<input name="company" required></label><label>Contact person<input name="contact"></label><label>Designation<input name="designation" placeholder="e.g. Purchasing Manager"></label><label>Email address *<input name="email" type="email" required></label><label>Phone<input name="phone"></label><label>Website<input name="website" placeholder="https://"></label><label>Country *<input name="country" value="USA" required></label><label>State<input name="state" value="Texas"></label><label>City<input name="city" value="Houston"></label><label>Product<input name="product" value="Singing bowls"></label><label>Business type<input name="type" placeholder="Importer, wholesaler…"></label><label>Source<input name="source" placeholder="Directory, website, referral…"></label><label class="wide">Notes<textarea name="notes" rows="2"></textarea></label></div><p class="form-message" id="formMessage"></p><div class="dialog-actions"><button type="button" class="secondary" id="cancelDialog">Cancel</button><button class="primary" type="submit">Save buyer</button></div></form></dialog>
   <dialog id="historyDialog"><form id="historyForm"><div class="dialog-head"><div><span class="eyebrow">RELATIONSHIP TIMELINE</span><h3 id="historyTitle">Email history</h3></div><button type="button" class="icon-btn" id="closeHistory">×</button></div><input type="hidden" id="historyLeadId"><label>Subject<input id="historySubject" maxlength="200" placeholder="Product catalogue and pricing"></label><label>Activity<select id="historyOutcome"><option>Draft prepared</option><option>Sent manually</option><option>Reply received</option><option>Follow-up</option></select></label><label>Notes<textarea id="historyNotes" rows="2" placeholder="Add context, reply summary, or next step…"></textarea></label><div class="dialog-actions"><button type="button" class="secondary" id="cancelHistory">Close</button><button type="submit" class="primary">Save activity</button></div><div id="historyList" class="history-list"></div></form></dialog>
   <script src="/app.js"></script>
-</body></html>
+  <script>
+    const navItems = document.querySelectorAll('.nav-item');
+
+    function setActiveNav(el) {
+      navItems.forEach((item) => item.classList.remove('active'));
+      if (el) el.classList.add('active');
+    }
+
+    navItems.forEach((item) => {
+      item.addEventListener('click', () => setActiveNav(item));
+    });
+
+    function syncActiveByHash() {
+      const hash = window.location.hash || '#';
+      const match = Array.from(navItems).find((item) => item.getAttribute('href') === hash);
+      if (match) setActiveNav(match);
+    }
+
+    window.addEventListener('hashchange', syncActiveByHash);
+    syncActiveByHash();
+  </script>
+</body>
+</html>
