@@ -45,22 +45,39 @@ function classifyLead(lead) {
 app.get("/api/health", (_req, res) => res.json({
   ok: true,
   name: "ExportPilot API",
-  discoveryConfigured: Boolean(process.env.GOOGLE_PLACES_API_KEY)
+  providers: {
+    places: Boolean(process.env.GOOGLE_PLACES_API_KEY),
+    webSearch: Boolean(process.env.SERPAPI_API_KEY)
+  },
+  discoveryConfigured: Boolean(process.env.GOOGLE_PLACES_API_KEY || process.env.SERPAPI_API_KEY)
 }));
 
-// Live business discovery using Google Places API (New). The key stays on the server.
+function extractEmail(text = "") {
+  return (String(text).match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i) || [])[0] || "";
+}
+function extractPhone(text = "") {
+  const matches = String(text).match(/(?:\\+?\\d[\\d().\\s-]{7,}\\d)/g) || [];
+  return matches.map(value => value.trim()).find(value => value.replace(/\\D/g, "").length >= 9 && value.replace(/\\D/g, "").length <= 15) || "";
+}
+
+// Search Google Maps business listings and Google web results through SerpApi.
+// Both providers are optional; all API keys remain on the server.
 app.post("/api/discover", async (req, res) => {
   const { product, country, state = "", city = "", businessType = "importers, wholesalers, distributors and retailers" } = req.body || {};
   if (!String(product || "").trim() || !String(country || "").trim()) {
     return res.status(400).json({ error: "Enter a product and country to search." });
   }
-  if (!process.env.GOOGLE_PLACES_API_KEY) {
-    return res.status(503).json({ error: "Live search is not configured yet. Add GOOGLE_PLACES_API_KEY in Render environment variables." });
+  const hasPlaces = Boolean(process.env.GOOGLE_PLACES_API_KEY);
+  const hasWebSearch = Boolean(process.env.SERPAPI_API_KEY);
+  if (!hasPlaces && !hasWebSearch) {
+    return res.status(503).json({ error: "Live search is not configured. Add GOOGLE_PLACES_API_KEY and/or SERPAPI_API_KEY in Render environment variables." });
   }
 
   const location = [city, state, country].filter(Boolean).join(", ");
-  const textQuery = [String(product).trim(), businessType, "in", location].join(" ").slice(0, 450);
-  try {
+  const baseQuery = [String(product).trim(), businessType, "in", location].join(" ").slice(0, 450);
+  const tasks = [];
+
+  if (hasPlaces) tasks.push((async () => {
     const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
       method: "POST",
       headers: {
@@ -68,46 +85,85 @@ app.post("/api/discover", async (req, res) => {
         "X-Goog-Api-Key": process.env.GOOGLE_PLACES_API_KEY,
         "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.googleMapsUri,places.primaryTypeDisplayName,places.businessStatus"
       },
-      body: JSON.stringify({ textQuery, pageSize: 20, languageCode: "en" }),
+      body: JSON.stringify({ textQuery: baseQuery, pageSize: 20, languageCode: "en" }),
       signal: AbortSignal.timeout(18000)
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const message = data.error?.message || "Google Places search failed.";
-      return res.status(response.status === 403 ? 502 : 502).json({ error: message });
-    }
+    if (!response.ok) throw new Error(data.error?.message || "Google Places search failed.");
+    return (data.places || []).map(place => ({
+      placeId: place.id || "",
+      company: place.displayName?.text || "",
+      address: place.formattedAddress || "",
+      phone: place.internationalPhoneNumber || place.nationalPhoneNumber || "",
+      email: "",
+      website: place.websiteUri || "",
+      businessType: place.primaryTypeDisplayName?.text || "",
+      businessStatus: place.businessStatus || "",
+      source: "Google Maps / Places",
+      sourceUrl: place.googleMapsUri || (place.id ? "https://www.google.com/maps/search/?api=1&query_place_id=" + encodeURIComponent(place.id) : ""),
+      notes: ""
+    }));
+  })());
 
+  if (hasWebSearch) tasks.push((async () => {
+    const params = new URLSearchParams({
+      engine: "google",
+      q: baseQuery + " contact phone email website",
+      api_key: process.env.SERPAPI_API_KEY,
+      num: "10"
+    });
+    const response = await fetch("https://serpapi.com/search.json?" + params.toString(), { signal: AbortSignal.timeout(18000) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.error) throw new Error(data.error || "Google web search failed.");
+    const local = (data.local_results?.places || data.local_results || []).map(item => ({
+      company: item.title || "",
+      address: item.address || "",
+      phone: item.phone || "",
+      email: extractEmail([item.snippet, item.description].filter(Boolean).join(" ")),
+      website: item.website || "",
+      businessType: item.type || "",
+      source: "Google Search — local listing",
+      sourceUrl: item.link || (item.place_id ? "https://www.google.com/maps/search/?api=1&query_place_id=" + encodeURIComponent(item.place_id) : ""),
+      notes: item.snippet || ""
+    }));
+    const organic = (data.organic_results || []).map(item => ({
+      company: String(item.title || "").split(" | ")[0].split(" - ")[0],
+      address: "",
+      phone: extractPhone(item.snippet || ""),
+      email: extractEmail(item.snippet || ""),
+      website: item.link || "",
+      businessType: "",
+      source: "Google Search",
+      sourceUrl: item.link || "",
+      notes: item.snippet || ""
+    }));
+    return [...local, ...organic].filter(item => item.company && item.sourceUrl);
+  })());
+
+  try {
+    const providerResults = await Promise.all(tasks);
     const existing = readLeads();
     const seen = new Set();
-    const results = (data.places || []).map(place => {
-      const company = place.displayName?.text || "";
-      const website = place.websiteUri || "";
-      const domain = normalizeDomain(website);
-      const key = domain || company.toLowerCase() + "|" + (place.formattedAddress || "").toLowerCase();
-      if (!company || seen.has(key)) return null;
+    const results = providerResults.flat().map(item => {
+      const domain = normalizeDomain(item.website || "");
+      const key = domain || item.company.toLowerCase() + "|" + (item.address || "").toLowerCase();
+      if (!item.company || seen.has(key)) return null;
       seen.add(key);
       const saved = existing.some(lead =>
         (domain && normalizeDomain(lead.website || "") === domain) ||
-        lead.company.toLowerCase() === company.toLowerCase()
+        lead.company.toLowerCase() === item.company.toLowerCase()
       );
-      return {
-        placeId: place.id || "",
-        company,
-        address: place.formattedAddress || "",
-        phone: place.internationalPhoneNumber || place.nationalPhoneNumber || "",
-        website,
-        businessType: place.primaryTypeDisplayName?.text || "",
-        businessStatus: place.businessStatus || "",
-        source: "Google Maps / Places",
-        sourceUrl: place.googleMapsUri || (place.id ? "https://www.google.com/maps/search/?api=1&query=Google&query_place_id=" + encodeURIComponent(place.id) : ""),
-        saved
-      };
+      return { ...item, saved };
     }).filter(Boolean);
-
-    res.json({ query: textQuery, count: results.length, results, provider: "Google Places" });
+    res.json({
+      query: baseQuery,
+      count: results.length,
+      results,
+      providers: [hasPlaces ? "Google Places" : "", hasWebSearch ? "Google Search (SerpApi)" : ""].filter(Boolean)
+    });
   } catch (error) {
     const timeout = error.name === "TimeoutError" || error.name === "AbortError";
-    res.status(502).json({ error: timeout ? "The search provider took too long. Please try again." : "Could not reach Google Places. Check the API key and try again." });
+    res.status(502).json({ error: timeout ? "A search provider took too long. Please try again." : error.message || "Could not complete buyer search. Check your API keys and try again." });
   }
 });
 
