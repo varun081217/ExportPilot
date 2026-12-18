@@ -101,7 +101,9 @@ app.post("/api/discover", async (req, res) => {
   try {
     const area = await geocodeLocation(location);
     const bbox = [area.south, area.west, area.north, area.east].join(",");
-    const query = '[out:json][timeout:25];(nwr["name"]["shop"](' + bbox + ');nwr["name"]["office"](' + bbox + ');nwr["name"]["craft"](' + bbox + ');nwr["name"]["industrial"](' + bbox + ');nwr["name"]["wholesale"](' + bbox + ');nwr["name"]["amenity"~"marketplace|commercial"](' + bbox + '););out center tags 80;';
+    const homeDecorSearch = /home|decor|furniture|interior|house|lighting|rug|carpet|curtain/i.test(String(product));
+    const shopFilter = homeDecorSearch ? '["shop"~"furniture|interior_decoration|houseware|gift|antiques|art|lighting|carpet|curtain|bed"]' : '["shop"]';
+    const query = '[out:json][timeout:60];(nwr["name"]' + shopFilter + '(' + bbox + ');nwr["name"]["office"~"company|commercial|wholesale|trade"](' + bbox + ');nwr["name"]["industrial"](' + bbox + ');nwr["name"]["wholesale"](' + bbox + ');nwr["name"]["amenity"~"marketplace|commercial"](' + bbox + '););out center tags 80;';
     const endpoints = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
     let data = null, lastError = null;
     for (const endpoint of endpoints) {
