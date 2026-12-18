@@ -115,7 +115,7 @@ app.post("/api/discover", async (req, res) => {
     const response = await fetch("https://serpapi.com/search.json?" + params.toString(), { signal: AbortSignal.timeout(18000) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.error) throw new Error(data.error || "Google web search failed.");
-    const local = (data.local_results?.places || data.local_results || []).map(item => ({
+    const localItems = Array.isArray(data.local_results?.places) ? data.local_results.places : (Array.isArray(data.local_results) ? data.local_results : []);\n    const local = localItems.map(item => ({
       company: item.title || "",
       address: item.address || "",
       phone: item.phone || "",
@@ -143,18 +143,32 @@ app.post("/api/discover", async (req, res) => {
   try {
     const providerResults = await Promise.all(tasks);
     const existing = readLeads();
-    const seen = new Set();
-    const results = providerResults.flat().map(item => {
+    const merged = new Map();
+    for (const item of providerResults.flat()) {
+      if (!item.company) continue;
       const domain = normalizeDomain(item.website || "");
       const key = domain || item.company.toLowerCase() + "|" + (item.address || "").toLowerCase();
-      if (!item.company || seen.has(key)) return null;
-      seen.add(key);
+      const prior = merged.get(key);
+      if (prior) {
+        if (!prior.phone) prior.phone = item.phone;
+        if (!prior.email) prior.email = item.email;
+        if (!prior.website) prior.website = item.website;
+        if (!prior.address) prior.address = item.address;
+        if (!prior.sourceUrl) prior.sourceUrl = item.sourceUrl;
+        if (!prior.notes) prior.notes = item.notes;
+        if (item.source && !prior.source.includes(item.source)) prior.source += " + " + item.source;
+      } else {
+        merged.set(key, { ...item });
+      }
+    }
+    const results = Array.from(merged.values()).map(item => {
+      const domain = normalizeDomain(item.website || "");
       const saved = existing.some(lead =>
         (domain && normalizeDomain(lead.website || "") === domain) ||
         lead.company.toLowerCase() === item.company.toLowerCase()
       );
       return { ...item, saved };
-    }).filter(Boolean);
+    });
     res.json({
       query: baseQuery,
       count: results.length,
