@@ -43,142 +43,99 @@ function classifyLead(lead) {
 }
 
 app.get("/api/health", (_req, res) => res.json({
-  ok: true,
-  name: "ExportPilot API",
-  providers: {
-    places: Boolean(process.env.GOOGLE_PLACES_API_KEY),
-    webSearch: Boolean(process.env.SERPAPI_API_KEY)
-  },
-  discoveryConfigured: Boolean(process.env.GOOGLE_PLACES_API_KEY || process.env.SERPAPI_API_KEY)
+  ok: true, name: "ExportPilot API",
+  providers: { openStreetMap: true, nominatim: true, overpass: true },
+  discoveryConfigured: true, mode: "free-public-data"
 }));
 
-function extractEmail(text = "") {
-  return (String(text).match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i) || [])[0] || "";
-}
-function extractPhone(text = "") {
-  const matches = String(text).match(/(?:\\+?\\d[\\d().\\s-]{7,}\\d)/g) || [];
-  return matches.map(value => value.trim()).find(value => value.replace(/\\D/g, "").length >= 9 && value.replace(/\\D/g, "").length <= 15) || "";
+let lastGeocodeAt = 0;
+const geocodeCache = new Map();
+
+async function geocodeLocation(query) {
+  const cached = geocodeCache.get(query.toLowerCase());
+  if (cached && Date.now() - cached.time < 86400000) return cached.data;
+  const wait = Math.max(0, 1100 - (Date.now() - lastGeocodeAt));
+  if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+  lastGeocodeAt = Date.now();
+  const url = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q: query, format: "jsonv2", limit: "1", addressdetails: "1" });
+  const response = await fetch(url, { headers: { "User-Agent": "ExportPilot/1.0 (free business discovery tool)" }, signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error("Free location search is temporarily unavailable. Try again later.");
+  const rows = await response.json();
+  if (!rows.length) throw new Error("Could not find that location. Check the country, state or city spelling.");
+  const bounds = (rows[0].boundingbox || []).map(Number);
+  if (bounds.length !== 4 || bounds.some(value => !Number.isFinite(value))) throw new Error("Could not get a search area. Try a city or smaller region.");
+  const [south, north, west, east] = bounds;
+  if (Math.abs((north - south) * (east - west)) > 8) throw new Error("That search area is too large. Enter a city or a smaller state/region.");
+  const data = { south, north, west, east, displayName: rows[0].display_name || query };
+  geocodeCache.set(query.toLowerCase(), { time: Date.now(), data });
+  return data;
 }
 
-// Search Google Maps business listings and Google web results through SerpApi.
-// Both providers are optional; all API keys remain on the server.
+function osmBusiness(element, location) {
+  const tags = element.tags || {};
+  const get = (...keys) => { for (const key of keys) if (tags[key]) return String(tags[key]).trim(); return ""; };
+  const street = [get("addr:housenumber"), get("addr:street")].filter(Boolean).join(" ");
+  const address = [street, get("addr:city"), get("addr:state"), get("addr:postcode"), get("addr:country")].filter(Boolean).join(", ") || location;
+  const businessType = ["shop", "office", "craft", "industrial", "wholesale", "amenity", "man_made"]
+    .map(key => tags[key] ? key + ": " + tags[key].replace(/_/g, " ") : "").filter(Boolean).join(" · ");
+  return {
+    company: get("name", "brand", "operator"), address,
+    phone: get("phone", "contact:phone", "mobile"),
+    email: get("email", "contact:email"),
+    website: get("website", "contact:website", "url"),
+    businessType: businessType || "Business listing",
+    source: "OpenStreetMap",
+    sourceUrl: "https://www.openstreetmap.org/" + element.type + "/" + element.id,
+    notes: "Public OpenStreetMap listing. Product fit and buyer status have not been verified."
+  };
+}
+
 app.post("/api/discover", async (req, res) => {
-  const { product, country, state = "", city = "", businessType = "importers, wholesalers, distributors and retailers" } = req.body || {};
-  if (!String(product || "").trim() || !String(country || "").trim()) {
-    return res.status(400).json({ error: "Enter a product and country to search." });
-  }
-  const hasPlaces = Boolean(process.env.GOOGLE_PLACES_API_KEY);
-  const hasWebSearch = Boolean(process.env.SERPAPI_API_KEY);
-  if (!hasPlaces && !hasWebSearch) {
-    return res.status(503).json({ error: "Live search is not configured. Add GOOGLE_PLACES_API_KEY and/or SERPAPI_API_KEY in Render environment variables." });
-  }
-
+  const { product, country, state = "", city = "", businessType = "all buyer types" } = req.body || {};
+  if (!String(product || "").trim() || !String(country || "").trim()) return res.status(400).json({ error: "Enter a product and country to search." });
+  if (!String(state).trim() && !String(city).trim()) return res.status(400).json({ error: "For free search, enter at least a state or city. Country-only searches are too large for public data servers." });
   const location = [city, state, country].filter(Boolean).join(", ");
-  const baseQuery = [String(product).trim(), businessType, "in", location].join(" ").slice(0, 450);
-  const tasks = [];
-
-  if (hasPlaces) tasks.push((async () => {
-    const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": process.env.GOOGLE_PLACES_API_KEY,
-        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.googleMapsUri,places.primaryTypeDisplayName,places.businessStatus"
-      },
-      body: JSON.stringify({ textQuery: baseQuery, pageSize: 20, languageCode: "en" }),
-      signal: AbortSignal.timeout(18000)
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || "Google Places search failed.");
-    return (data.places || []).map(place => ({
-      placeId: place.id || "",
-      company: place.displayName?.text || "",
-      address: place.formattedAddress || "",
-      phone: place.internationalPhoneNumber || place.nationalPhoneNumber || "",
-      email: "",
-      website: place.websiteUri || "",
-      businessType: place.primaryTypeDisplayName?.text || "",
-      businessStatus: place.businessStatus || "",
-      source: "Google Maps / Places",
-      sourceUrl: place.googleMapsUri || (place.id ? "https://www.google.com/maps/search/?api=1&query_place_id=" + encodeURIComponent(place.id) : ""),
-      notes: ""
-    }));
-  })());
-
-  if (hasWebSearch) tasks.push((async () => {
-    const params = new URLSearchParams({
-      engine: "google",
-      q: baseQuery + " contact phone email website",
-      api_key: process.env.SERPAPI_API_KEY,
-      num: "10"
-    });
-    const response = await fetch("https://serpapi.com/search.json?" + params.toString(), { signal: AbortSignal.timeout(18000) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.error) throw new Error(data.error || "Google web search failed.");
-    const localItems = Array.isArray(data.local_results?.places) ? data.local_results.places : (Array.isArray(data.local_results) ? data.local_results : []);
-    const local = localItems.map(item => ({
-      company: item.title || "",
-      address: item.address || "",
-      phone: item.phone || "",
-      email: extractEmail([item.snippet, item.description].filter(Boolean).join(" ")),
-      website: item.website || "",
-      businessType: item.type || "",
-      source: "Google Search — local listing",
-      sourceUrl: item.link || (item.place_id ? "https://www.google.com/maps/search/?api=1&query_place_id=" + encodeURIComponent(item.place_id) : ""),
-      notes: item.snippet || ""
-    }));
-    const organic = (data.organic_results || []).map(item => ({
-      company: String(item.title || "").split(" | ")[0].split(" - ")[0],
-      address: "",
-      phone: extractPhone(item.snippet || ""),
-      email: extractEmail(item.snippet || ""),
-      website: item.link || "",
-      businessType: "",
-      source: "Google Search",
-      sourceUrl: item.link || "",
-      notes: item.snippet || ""
-    }));
-    return [...local, ...organic].filter(item => item.company && item.sourceUrl);
-  })());
-
   try {
-    const providerResults = await Promise.all(tasks);
-    const existing = readLeads();
+    const area = await geocodeLocation(location);
+    const bbox = [area.south, area.west, area.north, area.east].join(",");
+    const query = '[out:json][timeout:25];(nwr["name"]["shop"](' + bbox + ');nwr["name"]["office"](' + bbox + ');nwr["name"]["craft"](' + bbox + ');nwr["name"]["industrial"](' + bbox + ');nwr["name"]["wholesale"](' + bbox + ');nwr["name"]["amenity"~"marketplace|commercial"](' + bbox + '););out center tags 80;';
+    const endpoints = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+    let data = null, lastError = null;
+    for (const endpoint of endpoints) {
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "User-Agent": "ExportPilot/1.0" },
+          body: "data=" + encodeURIComponent(query), signal: AbortSignal.timeout(35000)
+        });
+        if (!response.ok) throw new Error("Public business data server is busy.");
+        data = await response.json(); break;
+      } catch (error) { lastError = error; }
+    }
+    if (!data) throw new Error(lastError?.message || "Free business search is temporarily unavailable. Please try again.");
     const merged = new Map();
-    for (const item of providerResults.flat()) {
+    for (const element of (data.elements || [])) {
+      const item = osmBusiness(element, area.displayName);
       if (!item.company) continue;
-      const domain = normalizeDomain(item.website || "");
-      const key = domain || item.company.toLowerCase() + "|" + (item.address || "").toLowerCase();
-      const prior = merged.get(key);
-      if (prior) {
-        if (!prior.phone) prior.phone = item.phone;
-        if (!prior.email) prior.email = item.email;
-        if (!prior.website) prior.website = item.website;
-        if (!prior.address) prior.address = item.address;
-        if (!prior.sourceUrl) prior.sourceUrl = item.sourceUrl;
-        if (!prior.notes) prior.notes = item.notes;
-        if (item.source && !prior.source.includes(item.source)) prior.source += " + " + item.source;
-      } else {
-        merged.set(key, { ...item });
+      const key = normalizeDomain(item.website) || item.company.toLowerCase() + "|" + item.address.toLowerCase();
+      if (!merged.has(key)) merged.set(key, item);
+      else {
+        const prior = merged.get(key);
+        for (const field of ["phone", "email", "website"]) if (!prior[field] && item[field]) prior[field] = item[field];
       }
     }
+    const existing = readLeads();
     const results = Array.from(merged.values()).map(item => {
       const domain = normalizeDomain(item.website || "");
-      const saved = existing.some(lead =>
-        (domain && normalizeDomain(lead.website || "") === domain) ||
-        lead.company.toLowerCase() === item.company.toLowerCase()
-      );
+      const saved = existing.some(lead => (domain && normalizeDomain(lead.website || "") === domain) || lead.company.toLowerCase() === item.company.toLowerCase());
       return { ...item, saved };
     });
-    res.json({
-      query: baseQuery,
-      count: results.length,
-      results,
-      providers: [hasPlaces ? "Google Places" : "", hasWebSearch ? "Google Search (SerpApi)" : ""].filter(Boolean)
-    });
+    res.json({ query: [product, businessType, location].filter(Boolean).join(" · "), count: results.length, results,
+      providers: ["OpenStreetMap", "Nominatim", "Overpass"], locationFound: area.displayName,
+      note: "Free community-mapped business listings. Search results are not confirmed importers or product matches." });
   } catch (error) {
     const timeout = error.name === "TimeoutError" || error.name === "AbortError";
-    res.status(502).json({ error: timeout ? "A search provider took too long. Please try again." : error.message || "Could not complete buyer search. Check your API keys and try again." });
+    res.status(502).json({ error: timeout ? "The free public search server took too long. Try a smaller city or search again later." : error.message || "Could not complete the free business search." });
   }
 });
 
