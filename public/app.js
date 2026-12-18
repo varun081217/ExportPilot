@@ -42,8 +42,10 @@ function renderDiscovery() {
 async function checkSearchSetup() {
   try {
     const health = await api("/api/health");
-    $("providerStatus").textContent = health.discoveryConfigured ? "Google Places connected" : "API key needed";
-    $("providerStatus").className = health.discoveryConfigured ? "tag connected" : "tag";
+    const providers = health.providers || {};
+    const labels = [providers.places ? "Google Maps" : "", providers.webSearch ? "Google Search" : ""].filter(Boolean);
+    $("providerStatus").textContent = labels.length ? labels.join(" + ") + " connected" : "API keys needed";
+    $("providerStatus").className = labels.length ? "tag connected" : "tag";
   } catch { $("providerStatus").textContent = "Search setup unavailable"; }
 }
 async function searchBuyers(event) {
