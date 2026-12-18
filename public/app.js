@@ -4,8 +4,15 @@ const statuses = ["New", "Contacted", "Qualified", "Not relevant"];
 
 async function api(url, options = {}) {
   const response = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Request failed");
+  const raw = await response.text();
+  let data;
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch {
+    const preview = raw.replace(/\\s+/g, " ").slice(0, 180);
+    throw new Error("The server returned a non-JSON response for " + url + " (HTTP " + response.status + "). Response: " + preview);
+  }
+  if (!response.ok) throw new Error(data.error || "Request failed (HTTP " + response.status + ")");
   return data;
 }
 function escapeHtml(value = "") {
