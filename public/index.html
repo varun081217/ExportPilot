@@ -24,16 +24,16 @@
     <section class="hero"><div><span class="eyebrow light">MARKET EXPLORER</span><h2>Discover buyers across markets.<br><em>Build better trade relationships.</em></h2><p>Search businesses by product and location, review their public contact details, and save useful prospects.</p></div><div class="hero-art"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="globe">◎</div><span class="pin pin-one">US</span><span class="pin pin-two">IN</span></div></section>
 
     <section class="panel discovery-panel" id="discover">
-      <div class="section-head"><div><span class="eyebrow">LIVE BUSINESS SEARCH</span><h3>Find export buyers</h3><p>Choose your target market. Results come from Google Maps / Places and include the original business listing.</p></div><span class="tag" id="providerStatus">Checking search setup…</span></div>
+      <div class="section-head"><div><span class="eyebrow">LIVE BUSINESS SEARCH</span><h3>Find export buyers</h3><p>Search free OpenStreetMap business listings by product and location. No API key or paid subscription is needed.</p></div><span class="tag" id="providerStatus">Checking search setup…</span></div>
       <form id="discoveryForm" class="discovery-form">
         <label>Product / keyword<input id="discoveryProduct" required placeholder="e.g. home decor, singing bowls"></label>
         <label>Country<input id="discoveryCountry" required placeholder="e.g. USA"></label>
         <label>State<input id="discoveryState" placeholder="e.g. California"></label>
-        <label>City (optional)<input id="discoveryCity" placeholder="e.g. Los Angeles"></label>
+        <label>City<input id="discoveryCity" placeholder="e.g. Los Angeles"></label>
         <label>Business type<select id="businessType"><option value="importers, wholesalers, distributors and retailers">All buyer types</option><option value="importers">Importers</option><option value="wholesalers">Wholesalers</option><option value="distributors">Distributors</option><option value="retail stores and showrooms">Retailers / Showrooms</option></select></label>
         <button class="primary search-button" id="searchBuyersBtn" type="submit">⌕ Search buyers</button>
       </form>
-      <p class="hint">Search returns public business listings. Phone and website details depend on what the provider has available. Email and named contacts may not be listed.</p>
+      <p class="hint">Enter a state or city for a smaller search area. Results come from community-mapped public data; contact details may be missing and buyer relevance must be checked.</p>
       <div id="discoveryMessage" class="discovery-message" aria-live="polite"></div>
       <div id="discoveryResults" class="discovery-results"></div>
     </section>
@@ -53,12 +53,12 @@
     <section class="panel guide-panel" id="project-guide">
       <div class="section-head"><div><span class="eyebrow">PROJECT GUIDE</span><h3>How ExportPilot works</h3><p>Search, review, save and contact potential export buyers.</p></div></div>
       <div class="guide-grid">
-        <article class="guide-card"><span class="guide-number">01</span><h4>Search by market</h4><p>Enter a product, country, state, city and buyer type to search live business listings.</p><small>Live search integration</small></article>
-        <article class="guide-card"><span class="guide-number">02</span><h4>Review source details</h4><p>See business name, public phone number, website, location and a link to its Google Maps listing.</p><small>Public listing details</small></article>
+        <article class="guide-card"><span class="guide-number">01</span><h4>Search by market</h4><p>Enter a product, country, state, city and buyer type to search live business listings.</p><small>Free OpenStreetMap data</small></article>
+        <article class="guide-card"><span class="guide-number">02</span><h4>Review source details</h4><p>See business name, public phone number, website, location and its OpenStreetMap source link when listed.</p><small>Public listing details</small></article>
         <article class="guide-card"><span class="guide-number">03</span><h4>Save useful buyers</h4><p>Save relevant businesses, avoid duplicate records, add missing contact details and track buyer status.</p><small>Available now</small></article>
         <article class="guide-card"><span class="guide-number">04</span><h4>Prepare outreach</h4><p>Upload a product PDF, open a personalized email draft when an email is available, and log follow-ups manually.</p><small>Available now</small></article>
       </div>
-      <p class="guide-note"><strong>Important:</strong> Search results are potential businesses, not confirmed import buyers. Phone, email and contact-person details are only shown when the provider makes them available. Verify each business and its buyer relevance before contacting it. Email sending and reply tracking are still manual.</p>
+      <p class="guide-note"><strong>Important:</strong> Search results are potential businesses, not confirmed import buyers. Phone, email and contact-person details appear only when listed in OpenStreetMap. Many businesses will have no contact details. Verify each business and its buyer relevance before contacting it. Email sending and reply tracking are still manual.</p>
     </section>
     <section class="panel workflow" id="workflow"><div class="section-head"><div><span class="eyebrow">FROM DISCOVERY TO RELATIONSHIP</span><h3>Outreach workflow</h3></div></div><div class="steps"><div><b>01</b><strong>Discover</strong><small>Search businesses by product and location.</small></div><div><b>02</b><strong>Verify</strong><small>Open the source and check public contact details.</small></div><div><b>03</b><strong>Save</strong><small>Keep relevant prospects in your buyer list.</small></div><div><b>04</b><strong>Reach out</strong><small>Prepare an introduction and track replies manually.</small></div></div></section>
     <footer>ExportPilot · Buyer discovery MVP · Verify public business information before outreach</footer>
