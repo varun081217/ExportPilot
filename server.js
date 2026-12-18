@@ -99,38 +99,64 @@ app.post("/api/discover", async (req, res) => {
   const location = [state, country].filter(Boolean).join(", ");
   try {
     const area = await geocodeLocation(location);
-    const bbox = [area.south, area.west, area.north, area.east].join(",");
+    // Split the selected state into a 3x3 grid so no single Overpass request
+    // has to process the entire state boundary.
     const homeDecorSearch = /home|decor|furniture|interior|house|lighting|rug|carpet|curtain/i.test(String(product));
     const shopFilter = homeDecorSearch ? '["shop"~"furniture|interior_decoration|houseware|gift|antiques|art|lighting|carpet|curtain|bed"]' : '["shop"]';
-    const query = '[out:json][timeout:60];(nwr["name"]' + shopFilter + '(' + bbox + ');nwr["name"]["office"~"company|commercial|wholesale|trade"](' + bbox + ');nwr["name"]["industrial"](' + bbox + ');nwr["name"]["wholesale"](' + bbox + ');nwr["name"]["amenity"~"marketplace|commercial"](' + bbox + '););out center tags 80;';
     const endpoints = ["https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
-    let data = null, lastError = null;
-    const endpointErrors = [];
-    for (const endpoint of endpoints) {
-      try {
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "User-Agent": "ExportPilot/1.0" },
-          body: "data=" + encodeURIComponent(query), signal: AbortSignal.timeout(35000)
+    const rows = 3, columns = 3, tiles = [];
+    const latStep = (area.north - area.south) / rows;
+    const lonStep = (area.east - area.west) / columns;
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        tiles.push({
+          south: area.south + row * latStep,
+          west: area.west + column * lonStep,
+          north: row === rows - 1 ? area.north : area.south + (row + 1) * latStep,
+          east: column === columns - 1 ? area.east : area.west + (column + 1) * lonStep
         });
-        const raw = await response.text();
-        try {
-          data = JSON.parse(raw);
-        } catch (error) {
-          const contentType = response.headers.get("content-type") || "unknown content type";
-          const preview = raw.replace(/\\s+/g, " ").slice(0, 220);
-          throw new Error("Overpass endpoint returned non-JSON (HTTP " + response.status + ", " + contentType + "): " + preview);
-        }
-        if (!response.ok) throw new Error("Public business data server is busy (HTTP " + response.status + ").");
-        break;
-      } catch (error) {
-        lastError = error;
-        const cause = error.cause;
-        const detail = cause?.code ? error.message + " (" + cause.code + ")" : error.message;
-        endpointErrors.push(new URL(endpoint).host + ": " + detail);
       }
     }
-    if (!data) throw new Error("Could not connect to any free OpenStreetMap business server. " + endpointErrors.join(" | "));
+    const endpointErrors = [];
+    const collectedElements = [];
+    let successfulTiles = 0;
+    async function searchTile(tile, tileNumber) {
+      const bbox = [tile.south, tile.west, tile.north, tile.east].join(",");
+      const query = '[out:json][timeout:35];(nwr["name"]' + shopFilter + '(' + bbox + ');nwr["name"]["office"~"company|commercial|wholesale|trade"](' + bbox + ');nwr["name"]["industrial"](' + bbox + ');nwr["name"]["wholesale"](' + bbox + ');nwr["name"]["amenity"~"marketplace|commercial"](' + bbox + '););out center tags 80;';
+      for (const endpoint of endpoints) {
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "User-Agent": "ExportPilot/1.0" },
+            body: "data=" + encodeURIComponent(query),
+            signal: AbortSignal.timeout(30000)
+          });
+          const raw = await response.text();
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          let data;
+          try { data = JSON.parse(raw); }
+          catch {
+            const contentType = response.headers.get("content-type") || "unknown content type";
+            throw new Error("non-JSON response (" + contentType + "): " + raw.replace(/\\s+/g, " ").slice(0, 120));
+          }
+          collectedElements.push(...(data.elements || []));
+          successfulTiles++;
+          return;
+        } catch (error) {
+          const cause = error.cause;
+          endpointErrors.push("Area " + tileNumber + " / " + new URL(endpoint).host + ": " +
+            (cause?.code ? error.message + " (" + cause.code + ")" : error.message));
+        }
+      }
+    }
+    // Keep concurrency low to respect shared public Overpass infrastructure.
+    for (let i = 0; i < tiles.length; i += 2) {
+      await Promise.all(tiles.slice(i, i + 2).map((tile, offset) => searchTile(tile, i + offset + 1)));
+    }
+    if (!successfulTiles) {
+      throw new Error("All 9 smaller area searches failed. " + endpointErrors.slice(0, 9).join(" | "));
+    }
+    const data = { elements: collectedElements };
     const merged = new Map();
     for (const element of (data.elements || [])) {
       const item = osmBusiness(element, area.displayName);
