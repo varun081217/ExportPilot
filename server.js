@@ -44,146 +44,121 @@ function classifyLead(lead) {
 
 app.get("/api/health", (_req, res) => res.json({
   ok: true, name: "ExportPilot API",
-  providers: { openStreetMap: true, nominatim: true, overpass: true },
-  discoveryConfigured: true, mode: "free-public-data"
+  providers: { tavilySearch: true },
+  discoveryConfigured: true,
+  mode: process.env.TAVILY_API_KEY ? "tavily-api-key" : "tavily-keyless-api"
 }));
 
-let lastGeocodeAt = 0;
-const geocodeCache = new Map();
-
-async function geocodeLocation(query) {
-  const cached = geocodeCache.get(query.toLowerCase());
-  if (cached && Date.now() - cached.time < 86400000) return cached.data;
-  const wait = Math.max(0, 1100 - (Date.now() - lastGeocodeAt));
-  if (wait) await new Promise(resolve => setTimeout(resolve, wait));
-  lastGeocodeAt = Date.now();
-  const url = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q: query, format: "jsonv2", limit: "1", addressdetails: "1" });
-  const response = await fetch(url, { headers: { "User-Agent": "ExportPilot/1.0 (free business discovery tool)" }, signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error("Free location search is temporarily unavailable. Try again later.");
-  const raw = await response.text();
-  let rows;
-  try { rows = JSON.parse(raw); } catch (error) { throw new Error("Location provider returned non-JSON (HTTP " + response.status + "): " + raw.slice(0, 160)); }
-  if (!response.ok) throw new Error("Location search unavailable (HTTP " + response.status + ").");
-  if (!rows.length) throw new Error("Could not find that state. Check its spelling.");
-  const bounds = (rows[0].boundingbox || []).map(Number);
-  if (bounds.length !== 4 || bounds.some(value => !Number.isFinite(value))) throw new Error("Could not get a search area. Try a city or smaller region.");
-  const [south, north, west, east] = bounds;
-  const data = { south, north, west, east, displayName: rows[0].display_name || query };
-  geocodeCache.set(query.toLowerCase(), { time: Date.now(), data });
-  return data;
+function normalizeEmail(value = "") {
+  return String(value).trim().toLowerCase();
 }
 
-function osmBusiness(element, location) {
-  const tags = element.tags || {};
-  const get = (...keys) => { for (const key of keys) if (tags[key]) return String(tags[key]).trim(); return ""; };
-  const street = [get("addr:housenumber"), get("addr:street")].filter(Boolean).join(" ");
-  const address = [street, get("addr:city"), get("addr:state"), get("addr:postcode"), get("addr:country")].filter(Boolean).join(", ") || location;
-  const businessType = ["shop", "office", "craft", "industrial", "wholesale", "amenity", "man_made"]
-    .map(key => tags[key] ? key + ": " + tags[key].replace(/_/g, " ") : "").filter(Boolean).join(" · ");
-  return {
-    company: get("name", "brand", "operator"), address,
-    phone: get("phone", "contact:phone", "mobile"),
-    email: get("email", "contact:email"),
-    website: get("website", "contact:website", "url"),
-    businessType: businessType || "Business listing",
-    source: "OpenStreetMap",
-    sourceUrl: "https://www.openstreetmap.org/" + element.type + "/" + element.id,
-    notes: "Public OpenStreetMap listing. Product fit and buyer status have not been verified."
-  };
+function extractContacts(text = "") {
+  const emails = [...new Set((String(text).match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || [])
+    .map(normalizeEmail).filter(email => !/\\.(png|jpg|jpeg|gif|webp|svg)$/i.test(email)))];
+  const phones = [...new Set((String(text).match(/(?:\\+?1[\\s.-]?)?(?:\\(\\d{3}\\)|\\d{3})[\\s.-]?\\d{3}[\\s.-]?\\d{4}/g) || [])
+    .map(phone => phone.trim()).filter(phone => phone.replace(/\\D/g, "").length >= 10))];
+  return { email: emails[0] || "", phone: phones[0] || "" };
+}
+
+function inferBusinessType(text = "", requested = "all buyer types") {
+  const value = String(text).toLowerCase();
+  if (/importer|imports|importing/.test(value)) return "Potential Importer";
+  if (/wholesal|bulk supplier/.test(value)) return "Wholesaler";
+  if (/distribut/.test(value)) return "Distributor";
+  if (/retail|showroom|store/.test(value)) return "Retailer";
+  return requested === "all buyer types" ? "Potential Buyer" : requested.replace(/s$/, "").replace(/^./, c => c.toUpperCase());
 }
 
 app.post("/api/discover", async (req, res) => {
-  const { product, country, state = "", city = "", businessType = "all buyer types" } = req.body || {};
-  if (!String(product || "").trim() || !String(country || "").trim()) return res.status(400).json({ error: "Enter a product and country to search." });
-  if (!String(state).trim()) return res.status(400).json({ error: "Select a US state to search." });
+  const { product, country, state = "", businessType = "all buyer types" } = req.body || {};
+  if (!String(product || "").trim() || !String(country || "").trim() || !String(state || "").trim()) {
+    return res.status(400).json({ error: "Enter a product, country and state to search." });
+  }
+
   const location = [state, country].filter(Boolean).join(", ");
+  const buyerTerms = businessType === "all buyer types"
+    ? "importers OR wholesalers OR distributors OR retailers OR buyers"
+    : businessType;
+  const query = `(${String(product).trim()}) (${buyerTerms}) in ${location} company contact phone email website`;
+
   try {
-    const area = await geocodeLocation(location);
-    // Split the selected state into a 3x3 grid so no single Overpass request
-    // has to process the entire state boundary.
-    const homeDecorSearch = /home|decor|furniture|interior|house|lighting|rug|carpet|curtain/i.test(String(product));
-    const shopFilter = homeDecorSearch ? '["shop"~"furniture|interior_decoration|houseware|gift|antiques|art|lighting|carpet|curtain|bed"]' : '["shop"]';
-    const endpoints = ["https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
-    const rows = 3, columns = 3, tiles = [];
-    const latStep = (area.north - area.south) / rows;
-    const lonStep = (area.east - area.west) / columns;
-    for (let row = 0; row < rows; row++) {
-      for (let column = 0; column < columns; column++) {
-        tiles.push({
-          south: area.south + row * latStep,
-          west: area.west + column * lonStep,
-          north: row === rows - 1 ? area.north : area.south + (row + 1) * latStep,
-          east: column === columns - 1 ? area.east : area.west + (column + 1) * lonStep
-        });
-      }
-    }
-    const endpointErrors = [];
-    const collectedElements = [];
-    let successfulTiles = 0;
-    async function searchTile(tile, tileNumber) {
-      const bbox = [tile.south, tile.west, tile.north, tile.east].join(",");
-      const query = '[out:json][timeout:35];(nwr["name"]' + shopFilter + '(' + bbox + ');nwr["name"]["office"~"company|commercial|wholesale|trade"](' + bbox + ');nwr["name"]["industrial"](' + bbox + ');nwr["name"]["wholesale"](' + bbox + ');nwr["name"]["amenity"~"marketplace|commercial"](' + bbox + '););out center tags 80;';
-      for (const endpoint of endpoints) {
-        try {
-          const response = await fetch(endpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "User-Agent": "ExportPilot/1.0" },
-            body: "data=" + encodeURIComponent(query),
-            signal: AbortSignal.timeout(30000)
-          });
-          const raw = await response.text();
-          if (!response.ok) throw new Error("HTTP " + response.status);
-          let data;
-          try { data = JSON.parse(raw); }
-          catch {
-            const contentType = response.headers.get("content-type") || "unknown content type";
-            throw new Error("non-JSON response (" + contentType + "): " + raw.replace(/\\s+/g, " ").slice(0, 120));
-          }
-          collectedElements.push(...(data.elements || []));
-          successfulTiles++;
-          return;
-        } catch (error) {
-          const cause = error.cause;
-          endpointErrors.push("Area " + tileNumber + " / " + new URL(endpoint).host + ": " +
-            (cause?.code ? error.message + " (" + cause.code + ")" : error.message));
-        }
-      }
-    }
-    // Keep concurrency low to respect shared public Overpass infrastructure.
-    for (let i = 0; i < tiles.length; i += 2) {
-      await Promise.all(tiles.slice(i, i + 2).map((tile, offset) => searchTile(tile, i + offset + 1)));
-    }
-    if (!successfulTiles) {
-      throw new Error("All 9 smaller area searches failed. " + endpointErrors.slice(0, 9).join(" | "));
-    }
-    const data = { elements: collectedElements };
-    const merged = new Map();
-    for (const element of (data.elements || [])) {
-      const item = osmBusiness(element, area.displayName);
-      if (!item.company) continue;
-      const key = normalizeDomain(item.website) || item.company.toLowerCase() + "|" + item.address.toLowerCase();
-      if (!merged.has(key)) merged.set(key, item);
-      else {
-        const prior = merged.get(key);
-        for (const field of ["phone", "email", "website"]) if (!prior[field] && item[field]) prior[field] = item[field];
-      }
-    }
-    const existing = readLeads();
-    // Only show businesses with at least one usable direct contact method.
-    const contactableBusinesses = Array.from(merged.values()).filter(item =>
-      Boolean(String(item.phone || "").trim() || String(item.email || "").trim())
-    );
-    const results = contactableBusinesses.map(item => {
-      const domain = normalizeDomain(item.website || "");
-      const saved = existing.some(lead => (domain && normalizeDomain(lead.website || "") === domain) || lead.company.toLowerCase() === item.company.toLowerCase());
-      return { ...item, saved };
+    const headers = { "Content-Type": "application/json" };
+    if (process.env.TAVILY_API_KEY) headers.Authorization = "Bearer " + process.env.TAVILY_API_KEY;
+    else headers["X-Tavily-Access-Mode"] = "keyless";
+
+    const response = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        query,
+        search_depth: "basic",
+        max_results: 20,
+        include_answer: false,
+        include_raw_content: true
+      }),
+      signal: AbortSignal.timeout(45000)
     });
-    res.json({ query: [product, businessType, location].filter(Boolean).join(" · "), count: results.length, results,
-      providers: ["OpenStreetMap", "Nominatim", "Overpass"], locationFound: area.displayName,
-      note: "Free community-mapped business listings. Search results are not confirmed importers or product matches." });
+
+    const raw = await response.text();
+    let payload;
+    try { payload = JSON.parse(raw); }
+    catch {
+      throw new Error("Tavily Search API returned an invalid response (HTTP " + response.status + ").");
+    }
+    if (!response.ok) {
+      const detail = payload.detail?.error || payload.error || "Tavily Search API request failed.";
+      throw new Error("Tavily API error (HTTP " + response.status + "): " + detail);
+    }
+
+    const existing = readLeads();
+    const merged = new Map();
+    for (const result of (payload.results || [])) {
+      const title = String(result.title || "").trim();
+      const url = String(result.url || "").trim();
+      if (!title || !url) continue;
+      const content = [result.content, result.raw_content].filter(Boolean).join("\\n");
+      const contacts = extractContacts(content);
+      // Contactability is a hard filter: a website/source URL alone is not enough.
+      if (!contacts.phone && !contacts.email) continue;
+      let domain = "";
+      try { domain = new URL(url).hostname.replace(/^www\\./, "").toLowerCase(); } catch {}
+      const company = title.replace(/\\s*[|–—-]\\s*.*$/, "").trim() || domain;
+      if (!company) continue;
+      const key = domain || company.toLowerCase();
+      const item = {
+        company,
+        address: location,
+        phone: contacts.phone,
+        email: contacts.email,
+        website: domain ? "https://" + domain : "",
+        businessType: inferBusinessType(title + " " + content, businessType),
+        source: "Tavily Web Search API",
+        sourceUrl: url,
+        notes: "Discovered through Tavily web search. Contact details were extracted from the returned page content; buyer status and contact accuracy still require manual verification."
+      };
+      const saved = existing.some(lead =>
+        (domain && normalizeDomain(lead.website || "") === domain) ||
+        lead.company.toLowerCase() === company.toLowerCase()
+      );
+      if (!merged.has(key)) merged.set(key, { ...item, saved });
+    }
+
+    const results = Array.from(merged.values());
+    res.json({
+      query: [product, businessType, location].filter(Boolean).join(" · "),
+      count: results.length,
+      results,
+      providers: ["Tavily Search API"],
+      locationFound: location,
+      note: "Results are sourced from Tavily web search. Only results with a phone number or email found in returned page content are shown. Importer status and contact accuracy are not guaranteed.",
+      usage: payload.usage || null
+    });
   } catch (error) {
     const timeout = error.name === "TimeoutError" || error.name === "AbortError";
-    res.status(502).json({ error: timeout ? "The free public search server took too long. Try a smaller city or search again later." : error.message || "Could not complete the free business search." });
+    res.status(502).json({
+      error: timeout ? "Tavily Search API timed out. Please try again." : error.message || "Could not complete API buyer search."
+    });
   }
 });
 
