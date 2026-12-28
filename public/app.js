@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 let leads = [], currentHistoryLead = null, discoveryResults = [];
+const selectedEmailLeads = new Set();
 const statuses = ["New", "Contacted", "Qualified", "Not relevant"];
 
 async function api(url, options = {}) {
@@ -109,12 +110,13 @@ function renderRows() {
     return (!q || content.includes(q)) && (!status || lead.status === status);
   });
   $("resultCount").textContent = shown.length + " records shown";
+  updateEmailSelectionCount();
   $("leadRows").innerHTML = shown.length ? shown.map(lead => {
     const fit = lead.classification || { category: "Needs review", reason: "Review manually" };
     const statusOptions = statuses.map(s => '<option ' + (lead.status === s ? "selected" : "") + '>' + s + '</option>').join("");
     const source = safeUrl(lead.sourceUrl), website = safeUrl(lead.website);
     const emailCell = lead.email ? '<a class="email-link" href="#" data-email="' + escapeHtml(lead.id) + '">' + escapeHtml(lead.email) + '</a>' : '<small>Not listed</small>';
-    return '<tr><td><strong>' + escapeHtml(lead.company) + '</strong><small>' + escapeHtml(lead.contact || "Contact not listed") + (lead.designation ? " · " + escapeHtml(lead.designation) : "") + '</small></td>' +
+    return '<tr><td>' + (lead.email ? '<input type="checkbox" data-select-lead="' + escapeHtml(lead.id) + '" ' + (selectedEmailLeads.has(lead.id) ? 'checked' : '') + '>' : '') + '</td><td><strong>' + escapeHtml(lead.company) + '</strong><small>' + escapeHtml(lead.contact || "Contact not listed") + (lead.designation ? " · " + escapeHtml(lead.designation) : "") + '</small></td>' +
       '<td>' + escapeHtml([lead.city, lead.state, lead.country].filter(Boolean).join(", ")) + '</td><td>' + escapeHtml(lead.phone || "Not listed") + '</td><td>' + emailCell + '</td>' +
       '<td>' + (website ? '<a class="email-link" href="' + escapeHtml(website) + '" target="_blank" rel="noopener">Website ↗</a>' : '<small>No website</small>') +
       (source ? '<small><a href="' + escapeHtml(source) + '" target="_blank" rel="noopener">Source ↗</a></small>' : '') + '</td>' +
@@ -122,11 +124,16 @@ function renderRows() {
       '<td><select class="status-select" data-status="' + escapeHtml(lead.id) + '">' + statusOptions + '</select></td>' +
       '<td><button class="secondary history-btn" data-history="' + escapeHtml(lead.id) + '">History (' + ((lead.emailHistory || []).length) + ')</button></td>' +
       '<td><button class="delete-btn" data-delete="' + escapeHtml(lead.id) + '" title="Delete lead">×</button></td></tr>';
-  }).join("") : '<tr><td colspan="9" class="empty">No saved buyers yet. Search for businesses above.</td></tr>';
+  }).join("") : '<tr><td colspan="10" class="empty">No saved buyers yet. Search for businesses above.</td></tr>';
+}
+function updateEmailSelectionCount() {
+  const count = leads.filter(lead => lead.email && selectedEmailLeads.has(lead.id)).length;
+  $("emailSelectionCount").textContent = count + " recipients selected";
 }
 async function refresh() {
   const [nextLeads, stats] = await Promise.all([api("/api/leads"), api("/api/stats")]);
   leads = nextLeads;
+  for (const id of [...selectedEmailLeads]) if (!nextLeads.some(lead => lead.id === id && lead.email)) selectedEmailLeads.delete(id);
   $("totalStat").textContent = stats.total; $("newStat").textContent = stats.new;
   $("contactedStat").textContent = stats.contacted; $("qualifiedStat").textContent = stats.qualified;
   renderRows();
@@ -137,6 +144,26 @@ async function refreshPresentation() {
     ? 'Uploaded: <strong>' + escapeHtml(p.name) + '</strong> · <a href="' + escapeHtml(p.url) + '" target="_blank" rel="noopener">View / download PDF</a>'
     : "No presentation uploaded.";
 }
+
+$("selectEmailBuyersBtn").addEventListener("click", () => { leads.filter(lead => lead.email).forEach(lead => selectedEmailLeads.add(lead.id)); renderRows(); });
+$("clearEmailSelectionBtn").addEventListener("click", () => { selectedEmailLeads.clear(); renderRows(); });
+$("selectVisibleEmailBuyers").addEventListener("change", event => {
+  const q = $("searchInput").value.trim().toLowerCase(), status = $("statusFilter").value;
+  leads.filter(lead => lead.email && (!q || [lead.company, lead.contact, lead.email, lead.phone, lead.city, lead.product, lead.country].join(" ").toLowerCase().includes(q)) && (!status || lead.status === status)).forEach(lead => event.target.checked ? selectedEmailLeads.add(lead.id) : selectedEmailLeads.delete(lead.id));
+  renderRows();
+});
+$("openGmailBulkBtn").addEventListener("click", () => {
+  const recipients = leads.filter(lead => lead.email && selectedEmailLeads.has(lead.id));
+  if (!recipients.length) { alert("Select at least one saved buyer with an email address."); return; }
+  if (recipients.length > 50) { alert("Please send batches of 50 recipients or fewer."); return; }
+  const subject = $("bulkEmailSubject").value.trim(), body = $("bulkEmailBody").value.trim();
+  if (!subject || !body) { alert("Enter both an email subject and message."); return; }
+  if (!confirm("Open Gmail with " + recipients.length + " selected buyers in BCC? You will review and send the email in Gmail.")) return;
+  const bcc = recipients.map(lead => lead.email.trim()).join(",");
+  const url = "https://mail.google.com/mail/?view=cm&fs=1&bcc=" + encodeURIComponent(bcc) + "&su=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+  window.open(url, "_blank", "noopener");
+});
+
 $("searchInput").addEventListener("input", renderRows);
 $("statusFilter").addEventListener("change", renderRows);
 $("addLeadBtn").addEventListener("click", () => $("leadDialog").showModal());
@@ -150,6 +177,8 @@ $("leadForm").addEventListener("submit", async event => {
   } catch (error) { $("formMessage").textContent = error.message; }
 });
 $("leadRows").addEventListener("change", async event => {
+  const selectedId = event.target.dataset.selectLead;
+  if (selectedId) { if (event.target.checked) selectedEmailLeads.add(selectedId); else selectedEmailLeads.delete(selectedId); updateEmailSelectionCount(); return; }
   const id = event.target.dataset.status; if (!id) return;
   try { await api("/api/leads/" + encodeURIComponent(id) + "/outreach", { method: "PATCH", body: JSON.stringify({ status: event.target.value }) }); await refresh(); }
   catch (error) { alert(error.message); }
