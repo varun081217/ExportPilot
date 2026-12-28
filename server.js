@@ -57,6 +57,23 @@ function extractContacts(text = "") {
   return { email: emails[0] || "", phone: phones[0] || "" };
 }
 
+
+function productSearchTerms(product = "") {
+  const value = String(product).toLowerCase().trim();
+  if (value === "home decor" || value === "home décor") {
+    return ["home decor", "home décor", "home furnishings", "home accessories", "decorative accessories", "home accents", "interior decor", "interior decoration", "decorative homeware"];
+  }
+  return [value];
+}
+function isProductRelevant(product, title, content, url) {
+  const searchable = [title, content, url].join(" ").toLowerCase().replace(/[’']/g, "");
+  const terms = productSearchTerms(product);
+  if (terms.some(term => searchable.includes(term))) return true;
+  const tokens = String(product).toLowerCase().split(/[^a-z0-9]+/).filter(token => token.length > 2 && !["and", "for", "the"].includes(token));
+  const words = " " + searchable.replace(/[^a-z0-9]+/g, " ") + " ";
+  return tokens.length > 0 && tokens.every(token => words.includes(" " + token + " "));
+}
+
 function inferBusinessType(text = "", requested = "all buyer types") {
   const value = String(text).toLowerCase();
   if (/importer|imports|importing/.test(value)) return "Potential Importer";
@@ -76,7 +93,8 @@ app.post("/api/discover", async (req, res) => {
   const buyerTerms = businessType === "all buyer types"
     ? "importers OR wholesalers OR distributors OR retailers OR buyers"
     : businessType;
-  const query = `(${String(product).trim()}) (${buyerTerms}) in ${location} company contact phone email website`;
+  const productTerms = productSearchTerms(product).map(term => `"${term}"`).join(" OR ");
+  const query = `(${productTerms}) (${buyerTerms}) in ${location} importer wholesaler distributor retailer company contact phone email website`;
 
   try {
     const headers = { "Content-Type": "application/json" };
@@ -88,7 +106,7 @@ app.post("/api/discover", async (req, res) => {
       headers,
       body: JSON.stringify({
         query,
-        search_depth: "basic",
+        search_depth: "advanced",
         max_results: 20,
         include_answer: false,
         include_raw_content: true
@@ -114,6 +132,8 @@ app.post("/api/discover", async (req, res) => {
       const url = String(result.url || "").trim();
       if (!title || !url) continue;
       const content = [result.content, result.raw_content].filter(Boolean).join("\n");
+      // Reject pages that mention contacts but do not match the requested product/category.
+      if (!isProductRelevant(product, title, content, url)) continue;
       const contacts = extractContacts(content);
       // Contactability is a hard filter: a website/source URL alone is not enough.
       if (!contacts.phone && !contacts.email) continue;
