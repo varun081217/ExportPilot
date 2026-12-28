@@ -42,8 +42,24 @@
     <section class="stats-grid"><article class="stat-card"><span>Total prospects</span><strong id="totalStat">—</strong><small>Saved in workspace</small></article><article class="stat-card"><span>New leads</span><strong id="newStat">—</strong><small>Awaiting review</small></article><article class="stat-card"><span>Contacted</span><strong id="contactedStat">—</strong><small>Outreach initiated</small></article><article class="stat-card"><span>Qualified</span><strong id="qualifiedStat">—</strong><small>Potential business fit</small></article></section>
 
     <section class="panel leads-panel" id="leads"><div class="section-head"><div><span class="eyebrow">YOUR PIPELINE</span><h3>Saved buyers</h3><p>Businesses you have chosen to keep for follow-up.</p></div></div>
-      <div class="toolbar"><input id="searchInput" placeholder="Search company, phone, city, product…"><select id="statusFilter"><option value="">All statuses</option><option>New</option><option>Contacted</option><option>Qualified</option><option>Not relevant</option></select></div>
-      <div class="table-wrap"><table><thead><tr><th>BUSINESS / CONTACT</th><th>LOCATION</th><th>PHONE</th><th>EMAIL</th><th>WEBSITE / SOURCE</th><th>FIT REVIEW</th><th>STATUS</th><th>HISTORY</th><th></th></tr></thead><tbody id="leadRows"><tr><td colspan="9">Loading buyers…</td></tr></tbody></table></div>
+      <div class="upload-card" style="margin:16px 0">
+<strong>Bulk email through Gmail</strong>
+<p>Select saved buyers with email addresses, prepare one message, then open Gmail with recipients in BCC. Review and press Send in Gmail.</p>
+<div class="upload-actions"><button type="button" class="secondary" id="selectEmailBuyersBtn">Select all buyers with email</button><button type="button" class="secondary" id="clearEmailSelectionBtn">Clear selection</button><span id="emailSelectionCount" class="hint">0 recipients selected</span></div>
+<label style="display:block;margin-top:12px">Email subject<input id="bulkEmailSubject" maxlength="200" value="Product introduction and enquiry"></label>
+<label style="display:block;margin-top:12px">Message<textarea id="bulkEmailBody" rows="7">Hello,
+
+I am reaching out from [Your Company], an exporter based in India. We would like to introduce our [Product] range and explore whether it may fit your business requirements.
+
+Please let me know if you would like our catalogue and pricing details.
+
+Regards,
+[Your Name]
+[Your Company]</textarea></label>
+<div class="upload-actions"><button type="button" class="primary" id="openGmailBulkBtn">Open Gmail with selected recipients</button><small>Recipients are in BCC so they cannot see one another. Gmail opens a draft; you must review and send it.</small></div>
+<p class="hint">Use for relevant business contacts only. Verify addresses and follow applicable email and anti-spam rules. Gmail may limit large recipient lists.</p>
+</div><div class="toolbar"><input id="searchInput" placeholder="Search company, phone, city, product…"><select id="statusFilter"><option value="">All statuses</option><option>New</option><option>Contacted</option><option>Qualified</option><option>Not relevant</option></select></div>
+      <div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="selectVisibleEmailBuyers" aria-label="Select visible buyers with email"></th><th>BUSINESS / CONTACT</th><th>LOCATION</th><th>PHONE</th><th>EMAIL</th><th>WEBSITE / SOURCE</th><th>FIT REVIEW</th><th>STATUS</th><th>HISTORY</th><th></th></tr></thead><tbody id="leadRows"><tr><td colspan="10">Loading buyers…</td></tr></tbody></table></div>
       <div class="table-foot"><span id="resultCount">Loading…</span><span>Check details on the source listing before outreach</span></div>
     </section>
 
@@ -68,7 +84,7 @@
   <dialog id="leadDialog"><form id="leadForm"><div class="dialog-head"><div><span class="eyebrow">LEAD MANAGEMENT</span><h3>Add a buyer</h3></div><button type="button" class="icon-btn" id="closeDialog">×</button></div><div class="form-grid">
     <label>Company name *<input name="company" required></label><label>Contact person<input name="contact"></label><label>Designation<input name="designation" placeholder="e.g. Purchasing Manager"></label><label>Email address<input name="email" type="email"></label><label>Phone<input name="phone"></label><label>Website<input name="website" placeholder="https://"></label><label>Country *<input name="country" required></label><label>State<input name="state"></label><label>City<input name="city"></label><label>Product<input name="product"></label><label>Business type<input name="type" placeholder="Importer, wholesaler…"></label><label>Source<input name="source" placeholder="Directory, website, referral…"></label><label class="wide">Source link<input name="sourceUrl" type="url" placeholder="https://…"></label><label class="wide">Notes<textarea name="notes" rows="2"></textarea></label></div><p class="form-message" id="formMessage"></p><div class="dialog-actions"><button type="button" class="secondary" id="cancelDialog">Cancel</button><button class="primary" type="submit">Save buyer</button></div></form></dialog>
   <dialog id="historyDialog"><form id="historyForm"><div class="dialog-head"><div><span class="eyebrow">RELATIONSHIP TIMELINE</span><h3 id="historyTitle">Email history</h3></div><button type="button" class="icon-btn" id="closeHistory">×</button></div><input type="hidden" id="historyLeadId"><label>Subject<input id="historySubject" maxlength="200" placeholder="Product catalogue and pricing"></label><label>Activity<select id="historyOutcome"><option>Draft prepared</option><option>Sent manually</option><option>Reply received</option><option>Follow-up</option></select></label><label>Notes<textarea id="historyNotes" rows="2" placeholder="Add context, reply summary, or next step…"></textarea></label><div class="dialog-actions"><button type="button" class="secondary" id="cancelHistory">Close</button><button type="submit" class="primary">Save activity</button></div><div id="historyList" class="history-list"></div></form></dialog>
-  <script src="/app.js?v=tavily-api-1"></script>
+  <script src="/app.js?v=bulk-gmail-1"></script>
   <script>
     const navItems = document.querySelectorAll('.nav-item');
     function setActiveNav(el) { navItems.forEach(item => item.classList.remove('active')); if (el) el.classList.add('active'); }
