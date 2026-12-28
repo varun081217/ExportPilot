@@ -133,10 +133,18 @@ app.post("/api/discover", async (req, res) => {
         sourceUrl: url,
         notes: "Discovered through Tavily web search. Contact details were extracted from the returned page content; buyer status and contact accuracy still require manual verification."
       };
-      const saved = existing.some(lead =>
-        (domain && normalizeDomain(lead.website || "") === domain) ||
-        lead.company.toLowerCase() === company.toLowerCase()
-      );
+      const normalizedCompany = value => String(value || "").toLowerCase()
+        .replace(/&/g, " and ")
+        .replace(/[^a-z0-9]+/g, " ")
+        .replace(/\\b(incorporated|inc|llc|llp|ltd|limited|corp|corporation|company|co)\\b/g, " ")
+        .replace(/\\s+/g, " ").trim();
+      const saved = existing.some(lead => {
+        const sameEmail = contacts.email && lead.email &&
+          String(lead.email).trim().toLowerCase() === contacts.email.trim().toLowerCase();
+        const sameDomain = domain && lead.website && normalizeDomain(lead.website) === domain;
+        const sameCompany = normalizedCompany(lead.company) === normalizedCompany(company);
+        return Boolean(sameEmail || sameDomain || sameCompany);
+      });
       if (!merged.has(key)) merged.set(key, { ...item, saved });
     }
 
