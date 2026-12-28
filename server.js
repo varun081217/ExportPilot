@@ -14,11 +14,7 @@ app.use(express.json({ limit: "12mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/uploads", express.static(UPLOAD_DIR));
 
-const seedLeads = [
-  { id: "demo-1", company: "Lotus Wellness Supply", contact: "Jordan Lee", designation: "Purchasing Manager", email: "jordan@example.com", phone: "+1 555-0101", website: "https://lotus-wellness.example", country: "USA", state: "Texas", city: "Houston", product: "Singing bowls", type: "Wholesaler", source: "Demo data", sourceUrl: "", status: "New", notes: "Fictional sample record for demonstration.", createdAt: new Date().toISOString(), emailHistory: [] },
-  { id: "demo-2", company: "Harmony Home & Decor", contact: "Taylor Morgan", designation: "Owner", email: "taylor@example.com", phone: "+1 555-0102", website: "https://harmony-decor.example", country: "USA", state: "Texas", city: "Houston", product: "Home decor", type: "Retailer", source: "Demo data", sourceUrl: "", status: "Contacted", notes: "Fictional sample record for demonstration.", createdAt: new Date().toISOString(), emailHistory: [] },
-  { id: "demo-3", company: "Mindful Spaces Trading", contact: "Alex Rivera", designation: "Import Coordinator", email: "alex@example.com", phone: "+1 555-0103", website: "https://mindful-trading.example", country: "USA", state: "Texas", city: "Austin", product: "Meditation accessories", type: "Importer", source: "Demo data", sourceUrl: "", status: "Qualified", notes: "Fictional sample record for demonstration.", createdAt: new Date().toISOString(), emailHistory: [] }
-];
+const seedLeads = [];
 
 function ensureStore() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
