@@ -54,10 +54,10 @@ function normalizeEmail(value = "") {
 }
 
 function extractContacts(text = "") {
-  const emails = [...new Set((String(text).match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || [])
-    .map(normalizeEmail).filter(email => !/\\.(png|jpg|jpeg|gif|webp|svg)$/i.test(email)))];
-  const phones = [...new Set((String(text).match(/(?:\\+?1[\\s.-]?)?(?:\\(\\d{3}\\)|\\d{3})[\\s.-]?\\d{3}[\\s.-]?\\d{4}/g) || [])
-    .map(phone => phone.trim()).filter(phone => phone.replace(/\\D/g, "").length >= 10))];
+  const emails = [...new Set((String(text).match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [])
+    .map(normalizeEmail).filter(email => !/\.(png|jpg|jpeg|gif|webp|svg)$/i.test(email)))];
+  const phones = [...new Set((String(text).match(/(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}/g) || [])
+    .map(phone => phone.trim()).filter(phone => phone.replace(/\D/g, "").length >= 10))];
   return { email: emails[0] || "", phone: phones[0] || "" };
 }
 
@@ -117,13 +117,13 @@ app.post("/api/discover", async (req, res) => {
       const title = String(result.title || "").trim();
       const url = String(result.url || "").trim();
       if (!title || !url) continue;
-      const content = [result.content, result.raw_content].filter(Boolean).join("\\n");
+      const content = [result.content, result.raw_content].filter(Boolean).join("\n");
       const contacts = extractContacts(content);
       // Contactability is a hard filter: a website/source URL alone is not enough.
       if (!contacts.phone && !contacts.email) continue;
       let domain = "";
-      try { domain = new URL(url).hostname.replace(/^www\\./, "").toLowerCase(); } catch {}
-      const company = title.replace(/\\s*[|–—-]\\s*.*$/, "").trim() || domain;
+      try { domain = new URL(url).hostname.replace(/^www\./, "").toLowerCase(); } catch {}
+      const company = title.replace(/\s*[|–—-]\s*.*$/, "").trim() || domain;
       if (!company) continue;
       const key = domain || company.toLowerCase();
       const item = {
