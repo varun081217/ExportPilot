@@ -50,8 +50,7 @@ function renderDiscovery() {
 async function checkSearchSetup() {
   try {
     const health = await api("/api/health");
-    const providers = health.providers || {};
-    $("providerStatus").textContent = "Free public data · no API key";
+    $("providerStatus").textContent = health.mode === "tavily-api-key" ? "Tavily API connected" : "Tavily API · keyless test mode";
     $("providerStatus").className = "tag connected";
   } catch { $("providerStatus").textContent = "Search setup unavailable"; }
 }
@@ -91,11 +90,11 @@ $("discoveryResults").addEventListener("click", async event => {
   button.disabled = true; button.textContent = "Saving…";
   try {
     await api("/api/leads", { method: "POST", body: JSON.stringify({
-      company: item.company, phone: item.phone, website: item.website,
+      company: item.company, email: item.email, phone: item.phone, website: item.website,
       country: $("discoveryCountry").value.trim(), state: $("discoveryState").value.trim(),
       product: $("discoveryProduct").value.trim(),
       type: item.businessType || $("businessType").value, source: item.source,
-      sourceUrl: item.sourceUrl, notes: "Found through free OpenStreetMap discovery. Verify buyer relevance and contact details before outreach."
+      sourceUrl: item.sourceUrl, notes: "Found through Tavily Search API. Verify buyer relevance and contact details before outreach."
     }) });
     item.saved = true; renderDiscovery(); await refresh();
   } catch (error) {
