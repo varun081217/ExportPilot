@@ -106,7 +106,7 @@ app.post("/api/discover", async (req, res) => {
       headers,
       body: JSON.stringify({
         query,
-        search_depth: "advanced",
+        search_depth: "basic",
         max_results: 20,
         include_answer: false,
         include_raw_content: true
