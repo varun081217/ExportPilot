@@ -58,13 +58,39 @@ function extractContacts(text = "") {
 }
 
 
+const HOME_DECOR_KEYWORDS = [
+  "home decor", "home décor", "home decoration", "home decorations", "home furnishings", "home furnishing",
+  "home accessories", "home accents", "decorative accessories", "decorative homeware", "interior decor",
+  "interior décor", "interior decoration", "interior accessories", "housewares", "homeware", "soft furnishings",
+  "wall art", "wall decor", "wall décor", "wall hangings", "wall hanging", "canvas art", "framed art",
+  "art prints", "paintings", "sculptures", "decorative objects", "figurines", "ornaments", "vases",
+  "decorative bowls", "decorative trays", "centerpieces", "table decor", "table décor", "tabletop decor",
+  "tabletop accessories", "mirrors", "decorative mirrors", "wall mirrors", "clocks", "wall clocks",
+  "rugs", "area rugs", "carpets", "doormats", "mats", "runners", "floor coverings",
+  "cushions", "throw pillows", "pillow covers", "throws", "throw blankets", "blankets",
+  "curtains", "drapes", "window treatments", "blinds", "bedding", "bed linen", "bed linens",
+  "duvet covers", "comforters", "quilts", "bedspreads", "sheets", "table linen", "table linens",
+  "tablecloths", "placemats", "napkins", "kitchen textiles", "bath textiles", "towels",
+  "lighting", "decorative lighting", "lamps", "table lamps", "floor lamps", "pendant lights",
+  "chandeliers", "wall lights", "sconces", "lanterns", "candle holders", "candles", "diffusers",
+  "planters", "plant pots", "flower pots", "artificial plants", "vases", "baskets", "storage baskets",
+  "shelves", "decorative shelving", "bookends", "photo frames", "picture frames",
+  "furniture", "accent furniture", "occasional furniture", "side tables", "coffee tables",
+  "console tables", "stools", "ottomans", "decorative stools", "headboards",
+  "ceramics", "pottery", "stoneware", "glassware", "decorative glass", "wooden crafts",
+  "handicrafts", "handmade decor", "artisan decor", "metal decor", "resin decor",
+  "seasonal decor", "holiday decorations", "christmas decorations", "festive decor",
+  "garden decor", "outdoor decor", "patio decor", "outdoor cushions", "outdoor rugs",
+  "bathroom accessories", "bathroom decor", "kitchen decor", "kitchen accessories",
+  "giftware", "gifts", "decorative gifts", "luxury home accessories", "hotel decor"
+];
+
 function productSearchTerms(product = "") {
   const value = String(product).toLowerCase().trim();
-  if (value === "home decor" || value === "home décor") {
-    return ["home decor", "home décor", "home furnishings", "home accessories", "decorative accessories", "home accents", "interior decor", "interior decoration", "decorative homeware"];
-  }
+  if (["home decor", "home décor", "home decoration", "home decorations"].includes(value)) return HOME_DECOR_KEYWORDS;
   return [value];
 }
+
 function isProductRelevant(product, title, content, url) {
   const searchable = [title, content, url].join(" ").toLowerCase().replace(/[’']/g, "");
   const terms = productSearchTerms(product);
@@ -72,6 +98,25 @@ function isProductRelevant(product, title, content, url) {
   const tokens = String(product).toLowerCase().split(/[^a-z0-9]+/).filter(token => token.length > 2 && !["and", "for", "the"].includes(token));
   const words = " " + searchable.replace(/[^a-z0-9]+/g, " ") + " ";
   return tokens.length > 0 && tokens.every(token => words.includes(" " + token + " "));
+}
+
+function hasBuyerIntent(title = "", content = "") {
+  const text = [title, content].join(" ").toLowerCase();
+  const buyerSignals = [
+    /\b(importer|importers|importing|imports)\b/,
+    /\b(buying|buyer|buyers|purchas(?:e|es|ed|ing)|procurement|sourcing)\b/,
+    /\b(purchasing manager|purchase manager|category manager|merchandis(?:er|ing)|buyer team)\b/,
+    /\b(retail(?:er|ers|ing)?|retail store|home store|homeware store|furniture store|decor store|gift shop|department store|boutique|shopify store)\b/,
+    /\b(interior design(?:er|ers)?|interior decorator|design studio|architecture firm)\b/,
+    /\b(hotel|hotels|hospitality|resort|restaurant group|property developer|real estate developer|serviced apartment)\b/,
+    /\b(contract furnishing|commercial furnishing| FF&E |furniture fit[- ]out|fit[- ]out contractor)\b/,
+    /\b(retail chain|ecommerce retailer|e-commerce retailer|online retailer|multi[- ]store)\b/,
+    /\b(wholesale buyer|trade buyer|buying house|buying office|sourcing office|procurement team)\b/
+  ];
+  const sellerOnlySignals = /\b(manufacturer|manufacturers|factory|factories|exporter|exporters|supplier|suppliers|brand owner|our products|we manufacture|we produce|wholesale supplier)\b/;
+  const explicitBuying = /\b(importer|importers|importing|imports|buyer|buyers|buying|purchas(?:e|es|ed|ing)|procurement|sourcing|purchasing manager|purchase manager|buying house|buying office|trade buyer)\b/.test(text);
+  const buyerMatch = buyerSignals.some(pattern => pattern.test(text));
+  return buyerMatch && (explicitBuying || !sellerOnlySignals.test(text));
 }
 
 function inferBusinessType(text = "", requested = "all buyer types") {
@@ -91,10 +136,10 @@ app.post("/api/discover", async (req, res) => {
 
   const location = [state, country].filter(Boolean).join(", ");
   const buyerTerms = businessType === "all buyer types"
-    ? "importers OR wholesalers OR distributors OR retailers OR buyers"
+    ? '"home decor importer" OR "home furnishings buyer" OR "retail purchasing" OR "interior designer" OR "procurement" OR "buying office" OR "retail store" OR "hotel purchasing"'
     : businessType;
-  const productTerms = productSearchTerms(product).map(term => `"${term}"`).join(" OR ");
-  const query = `(${productTerms}) (${buyerTerms}) in ${location} importer wholesaler distributor retailer company contact phone email website`;
+  const productTerms = productSearchTerms(product).slice(0, 24).map(term => `"${term}"`).join(" OR ");
+  const query = `(${productTerms}) (${buyerTerms}) in ${location} contact email phone`;
 
   try {
     const headers = { "Content-Type": "application/json" };
@@ -134,6 +179,8 @@ app.post("/api/discover", async (req, res) => {
       const content = [result.content, result.raw_content].filter(Boolean).join("\n");
       // Reject pages that mention contacts but do not match the requested product/category.
       if (!isProductRelevant(product, title, content, url)) continue;
+      // Keep actual purchasing prospects; reject pages that only advertise manufacturing/selling.
+      if (!hasBuyerIntent(title, content)) continue;
       const contacts = extractContacts(content);
       // Contactability is a hard filter: a website/source URL alone is not enough.
       if (!contacts.phone && !contacts.email) continue;
