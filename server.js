@@ -91,32 +91,27 @@ function productSearchTerms(product = "") {
   return [value];
 }
 
-function isProductRelevant(product, title, content, url) {
-  const searchable = [title, content, url].join(" ").toLowerCase().replace(/[’']/g, "");
+function isProductRelevant(product, _title, content, _url) {
+  // Validate the page body, not its title or URL: search-result titles can be misleading.
+  const searchable = String(content || "").toLowerCase().replace(/[’']/g, "");
   const terms = productSearchTerms(product);
-  if (terms.some(term => searchable.includes(term))) return true;
-  const tokens = String(product).toLowerCase().split(/[^a-z0-9]+/).filter(token => token.length > 2 && !["and", "for", "the"].includes(token));
-  const words = " " + searchable.replace(/[^a-z0-9]+/g, " ") + " ";
-  return tokens.length > 0 && tokens.every(token => words.includes(" " + token + " "));
+  const matched = terms.filter(term => searchable.includes(term));
+  // A single broad word such as "lighting", "gifts" or "furniture" is not enough.
+  const strongTerms = matched.filter(term => term.length >= 8 || /\s/.test(term));
+  return strongTerms.length >= 2 || (
+    strongTerms.length >= 1 &&
+    /\b(home decor|home décor|homeware|home furnishings|home accessories|interior decor|interior décor|decorative accessories)\b/.test(searchable)
+  );
 }
 
-function hasBuyerIntent(title = "", content = "") {
-  const text = [title, content].join(" ").toLowerCase();
-  const buyerSignals = [
-    /\b(importer|importers|importing|imports)\b/,
-    /\b(buying|buyer|buyers|purchas(?:e|es|ed|ing)|procurement|sourcing)\b/,
-    /\b(purchasing manager|purchase manager|category manager|merchandis(?:er|ing)|buyer team)\b/,
-    /\b(retail(?:er|ers|ing)?|retail store|home store|homeware store|furniture store|decor store|gift shop|department store|boutique|shopify store)\b/,
-    /\b(interior design(?:er|ers)?|interior decorator|design studio|architecture firm)\b/,
-    /\b(hotel|hotels|hospitality|resort|restaurant group|property developer|real estate developer|serviced apartment)\b/,
-    /\b(contract furnishing|commercial furnishing| FF&E |furniture fit[- ]out|fit[- ]out contractor)\b/,
-    /\b(retail chain|ecommerce retailer|e-commerce retailer|online retailer|multi[- ]store)\b/,
-    /\b(wholesale buyer|trade buyer|buying house|buying office|sourcing office|procurement team)\b/
-  ];
-  const sellerOnlySignals = /\b(manufacturer|manufacturers|factory|factories|exporter|exporters|supplier|suppliers|brand owner|our products|we manufacture|we produce|wholesale supplier)\b/;
-  const explicitBuying = /\b(importer|importers|importing|imports|buyer|buyers|buying|purchas(?:e|es|ed|ing)|procurement|sourcing|purchasing manager|purchase manager|buying house|buying office|trade buyer)\b/.test(text);
-  const buyerMatch = buyerSignals.some(pattern => pattern.test(text));
-  return buyerMatch && (explicitBuying || !sellerOnlySignals.test(text));
+function hasBuyerIntent(_title = "", content = "") {
+  // Buyer evidence must appear in the page body, not merely in the search title.
+  const text = String(content || "").toLowerCase();
+  const explicitBuyer = /\b(importer|importers|importing|imports|buyer|buyers|buying|purchas(?:e|es|ed|ing)|procurement|sourcing|purchasing manager|purchase manager|buying house|buying office|trade buyer|category manager|merchandis(?:er|ing))\b/.test(text);
+  const buyerBusiness = /\b(retailer|retailers|retail store|home store|homeware store|furniture store|decor store|gift shop|department store|boutique|online retailer|ecommerce retailer|e-commerce retailer|interior design firm|interior designer|design studio|hotel group|hotel|hospitality group|resort|property developer|serviced apartment|buying office|procurement team)\b/.test(text);
+  const sellerSignals = /\b(manufacturer|manufacturers|factory|factories|exporter|exporters|supplier|suppliers|wholesale supplier|brand owner|we manufacture|we produce|our factory)\b/.test(text);
+  // A seller is accepted only when the page also contains explicit evidence of purchasing.
+  return buyerBusiness && (explicitBuyer || !sellerSignals) && (!sellerSignals || explicitBuyer);
 }
 
 function inferBusinessType(text = "", requested = "all buyer types") {
@@ -136,10 +131,12 @@ app.post("/api/discover", async (req, res) => {
 
   const location = [state, country].filter(Boolean).join(", ");
   const buyerTerms = businessType === "all buyer types"
-    ? '"home decor importer" OR "home furnishings buyer" OR "retail purchasing" OR "interior designer" OR "procurement" OR "buying office" OR "retail store" OR "hotel purchasing"'
+    ? '"home decor importer" OR "home furnishings importer" OR "home decor retailer" OR "homeware retailer" OR "retail buyer" OR "interior design firm" OR "hospitality procurement" OR "hotel purchasing" OR "buying office"'
     : businessType;
-  const productTerms = productSearchTerms(product).slice(0, 24).map(term => `"${term}"`).join(" OR ");
-  const query = `(${productTerms}) (${buyerTerms}) in ${location} contact email phone`;
+  // Use a compact set of specific category phrases. The full synonym list is used for page validation,
+  // not dumped into the query where broad terms create noisy matches.
+  const productTerms = ["home decor", "home furnishings", "home accessories", "homeware", "interior decor", "decorative accessories"].map(term => `"${term}"`).join(" OR ");
+  const query = `(${productTerms}) (${buyerTerms}) "${location}" business website contact`;
 
   try {
     const headers = { "Content-Type": "application/json" };
@@ -177,9 +174,8 @@ app.post("/api/discover", async (req, res) => {
       const url = String(result.url || "").trim();
       if (!title || !url) continue;
       const content = [result.content, result.raw_content].filter(Boolean).join("\n");
-      // Reject pages that mention contacts but do not match the requested product/category.
+      // Reject misleading titles: both product relevance and buyer intent must be present in page content.
       if (!isProductRelevant(product, title, content, url)) continue;
-      // Keep actual purchasing prospects; reject pages that only advertise manufacturing/selling.
       if (!hasBuyerIntent(title, content)) continue;
       const contacts = extractContacts(content);
       // Contactability is a hard filter: a website/source URL alone is not enough.
